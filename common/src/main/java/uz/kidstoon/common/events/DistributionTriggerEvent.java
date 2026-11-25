@@ -17,6 +17,7 @@ import java.util.UUID;
 public class DistributionTriggerEvent implements Serializable {
     private UUID targetId;
     private UUID jobId;
+    private UUID tenantId;
     private UUID channelId;
     private VideoFormat format;
     private String language;

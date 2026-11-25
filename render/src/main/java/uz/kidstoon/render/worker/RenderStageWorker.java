@@ -303,6 +303,7 @@ public class RenderStageWorker {
                         "VideoJob", job.getId().toString(), "STAGE_READY",
                         StageExecutionEvent.builder()
                                 .jobId(job.getId())
+                                .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
                                 .stage(StageType.DISTRIBUTION)
                                 .attempt(1)
                                 .inputHash(job.getId().toString())

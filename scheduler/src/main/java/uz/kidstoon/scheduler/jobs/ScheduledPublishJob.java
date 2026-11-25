@@ -71,6 +71,7 @@ public class ScheduledPublishJob {
                             DistributionTriggerEvent.builder()
                                     .targetId(target.getId())
                                     .jobId(target.getJob().getId())
+                                    .tenantId(target.getTenant().getId())
                                     .channelId(target.getChannel().getId())
                                     .format(target.getFormat())
                                     .language(target.getLanguage())

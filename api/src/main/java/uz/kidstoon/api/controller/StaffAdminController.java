@@ -279,6 +279,7 @@ public class StaffAdminController {
                 run.getJob().getId().toString(),
                 StageExecutionEvent.builder()
                         .jobId(run.getJob().getId())
+                        .tenantId(run.getJob().getTenant() != null ? run.getJob().getTenant().getId() : null)
                         .stage(run.getStage())
                         .attempt(newAttempt)
                         .priority(run.getJob().getPriority())

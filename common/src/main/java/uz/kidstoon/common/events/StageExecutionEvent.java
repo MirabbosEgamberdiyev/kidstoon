@@ -16,6 +16,7 @@ import java.util.UUID;
 @AllArgsConstructor
 public class StageExecutionEvent implements Serializable {
     private UUID jobId;
+    private UUID tenantId;
     private StageType stage;
     private int attempt;
     private String inputHash;

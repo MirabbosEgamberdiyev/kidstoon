@@ -180,6 +180,7 @@ public class ClipStageWorker {
                     "VideoJob", job.getId().toString(), "STAGE_READY",
                     StageExecutionEvent.builder()
                             .jobId(job.getId())
+                            .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
                             .stage(StageType.RENDER)
                             .attempt(1)
                             .inputHash(job.getId().toString())

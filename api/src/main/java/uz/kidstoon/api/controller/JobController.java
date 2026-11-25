@@ -243,6 +243,7 @@ public class JobController {
                 savedJob.getId().toString(),
                 StageExecutionEvent.builder()
                         .jobId(savedJob.getId())
+                        .tenantId(tenant.getId())
                         .stage(StageType.SCRIPT)
                         .attempt(1)
                         .priority(priority)
@@ -338,6 +339,7 @@ public class JobController {
                         uz.kidstoon.common.events.DistributionTriggerEvent.builder()
                                 .targetId(target.getId())
                                 .jobId(job.getId())
+                                .tenantId(tenantId)
                                 .channelId(target.getChannel().getId())
                                 .format(target.getFormat())
                                 .language(target.getLanguage())
@@ -414,6 +416,7 @@ public class JobController {
                 job.getId().toString(),
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
+                        .tenantId(tenantId)
                         .stage(retryStage)
                         .attempt(1)
                         .priority(job.getPriority())
@@ -483,6 +486,7 @@ public class JobController {
                 job.getId().toString(),
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
+                        .tenantId(tenantId)
                         .stage(StageType.CHARACTERS)
                         .attempt(1)
                         .priority(job.getPriority())

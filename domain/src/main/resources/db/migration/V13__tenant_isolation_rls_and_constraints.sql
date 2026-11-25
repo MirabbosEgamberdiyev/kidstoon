@@ -29,7 +29,25 @@ END $$;
 
 GRANT USAGE ON SCHEMA public TO kidstoon_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kidstoon_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kidstoon_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kidstoon_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO kidstoon_app;
+
+-- Helper called once per transaction by TenantRlsDataSourceConfig
+CREATE OR REPLACE FUNCTION kidstoon_apply_rls_context(p_tenant_id TEXT, p_is_staff TEXT, p_use_app_role BOOLEAN)
+RETURNS VOID AS $$
+BEGIN
+    IF p_use_app_role AND current_user <> 'kidstoon_app' THEN
+        BEGIN
+            SET LOCAL ROLE kidstoon_app;
+        EXCEPTION WHEN insufficient_privilege THEN
+            NULL;
+        END;
+    END IF;
+    PERFORM set_config('app.current_tenant_id', COALESCE(p_tenant_id, ''), true);
+    PERFORM set_config('app.is_staff', COALESCE(p_is_staff, 'false'), true);
+END;
+$$ LANGUAGE plpgsql;
 
 -- 4. Defense-in-depth RLS helper (safe when app.current_tenant_id is unset/empty)
 CREATE OR REPLACE FUNCTION kidstoon_current_tenant_id() RETURNS UUID AS $$

@@ -151,11 +151,13 @@ public class ScriptStageWorker {
     }
 
     private void advanceToNextStages(VideoJob job, String scriptRef) {
+        java.util.UUID tenantId = job.getTenant() != null ? job.getTenant().getId() : null;
         // Enqueue CHARACTERS stage
         outboxService.publish(
                 "VideoJob", job.getId().toString(), "STAGE_READY",
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
+                        .tenantId(tenantId)
                         .stage(StageType.CHARACTERS)
                         .attempt(1)
                         .inputHash(scriptRef)
@@ -167,6 +169,7 @@ public class ScriptStageWorker {
                 "VideoJob", job.getId().toString(), "STAGE_READY",
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
+                        .tenantId(tenantId)
                         .stage(StageType.MUSIC)
                         .attempt(1)
                         .inputHash(scriptRef)

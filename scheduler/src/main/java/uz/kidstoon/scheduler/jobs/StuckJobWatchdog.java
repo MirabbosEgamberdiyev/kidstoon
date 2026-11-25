@@ -78,6 +78,7 @@ public class StuckJobWatchdog {
                         job.getId().toString(),
                         StageExecutionEvent.builder()
                                 .jobId(job.getId())
+                                .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
                                 .stage(latestRun.getStage())
                                 .attempt(nextAttempt)
                                 .inputHash(latestRun.getInputHash())
