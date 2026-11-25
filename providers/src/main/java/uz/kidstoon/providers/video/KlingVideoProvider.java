@@ -2,10 +2,8 @@ package uz.kidstoon.providers.video;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -14,8 +12,12 @@ import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.providers.model.VideoGenerationResult;
 import uz.kidstoon.providers.model.VideoPromptRequest;
+import uz.kidstoon.providers.resilience.ProviderHttpSupport;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 
@@ -24,15 +26,26 @@ import java.util.Map;
 public class KlingVideoProvider implements VideoProvider {
 
     private final WebClient webClient;
+    private final WebClient downloadWebClient;
     private final ObjectMapper objectMapper;
 
     @Value("${kidstoon.providers.video.api-key:}")
     private String apiKey;
 
+    @Value("${kidstoon.providers.video.poll-max-attempts:40}")
+    private int pollMaxAttempts = 40;
+
+    @Value("${kidstoon.providers.video.poll-interval-ms:5000}")
+    private long pollIntervalMs = 5000L;
+
+    @Value("${kidstoon.providers.video.request-timeout-seconds:60}")
+    private long requestTimeoutSeconds = 60L;
+
     public KlingVideoProvider(WebClient.Builder webClientBuilder, ObjectMapper objectMapper) {
-        this.webClient = webClientBuilder
+        this.webClient = webClientBuilder.clone()
                 .baseUrl("https://api.klingai.com/v1")
                 .build();
+        this.downloadWebClient = webClientBuilder.clone().build();
         this.objectMapper = objectMapper;
     }
 
@@ -42,13 +55,16 @@ public class KlingVideoProvider implements VideoProvider {
     }
 
     @Override
-    @Bulkhead(name = "videoProvider", fallbackMethod = "fallbackToKenBurns")
     public VideoGenerationResult generateVideoClip(VideoPromptRequest request) {
         if (apiKey == null || apiKey.isBlank()) {
-            return fallbackToKenBurns(request, new IllegalStateException("Kling API key is not configured"));
+            throw new KidsToonException(
+                    ErrorCode.CLIP_GENERATION_FAILED,
+                    "Kling API key is not configured — failing closed"
+            );
         }
 
         log.info("Submitting Image-to-Video task to Kling AI for duration {}s", request.getDurationSec());
+        Path tempVideoFile = null;
 
         try {
             String imageBase64 = Base64.getEncoder().encodeToString(request.getSourceImageBytes());
@@ -62,30 +78,32 @@ public class KlingVideoProvider implements VideoProvider {
                     "mode", "std"
             );
 
-            // 1. Submit task
-            String submitResponse = webClient.post()
-                    .uri("/videos/image2video")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            Duration timeout = Duration.ofSeconds(Math.max(5L, requestTimeoutSeconds));
+            String submitResponse = ProviderHttpSupport.executeWithRetry("klingSubmit", () ->
+                    webClient.post()
+                            .uri("/videos/image2video")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue(body)
+                            .retrieve()
+                            .bodyToMono(String.class)
+                            .block(timeout)
+            );
 
             JsonNode submitNode = objectMapper.readTree(submitResponse);
             String taskId = submitNode.path("data").path("task_id").asText();
+            if (taskId == null || taskId.isBlank()) {
+                throw new KidsToonException(ErrorCode.CLIP_GENERATION_FAILED, "Kling response missing task_id");
+            }
 
             log.info("Kling task submitted with taskId: {}, polling for completion...", taskId);
 
-            // 2. Poll for task completion (max 60 seconds with exponential backoff)
-            String videoUrl = pollForVideoUrl(taskId);
+            String videoUrl = pollForVideoUrl(taskId, timeout);
 
-            // 3. Download resulting video
-            byte[] videoBytes = WebClient.create().get()
-                    .uri(videoUrl)
-                    .retrieve()
-                    .bodyToMono(byte[].class)
-                    .block();
+            // Stream large MP4 file cleanly without hitting 256 KB WebClient default codecs limit
+            tempVideoFile = Files.createTempFile("kling_clip_" + taskId + "_", ".mp4");
+            ProviderHttpSupport.streamDownloadToFile(downloadWebClient, videoUrl, tempVideoFile, Duration.ofSeconds(120));
+            byte[] videoBytes = Files.readAllBytes(tempVideoFile);
 
             return VideoGenerationResult.builder()
                     .videoBytes(videoBytes)
@@ -98,39 +116,40 @@ public class KlingVideoProvider implements VideoProvider {
                     .isFallbackKenBurns(false)
                     .build();
 
+        } catch (KidsToonException kex) {
+            throw kex;
         } catch (Exception e) {
-            log.error("Kling video generation failed, executing Ken Burns fallback", e);
-            return fallbackToKenBurns(request, e);
+            log.error("Kling video generation failed: {}", e.getMessage());
+            throw new KidsToonException(
+                    ErrorCode.CLIP_GENERATION_FAILED,
+                    "Kling video generation failed: " + e.getMessage(),
+                    e
+            );
+        } finally {
+            if (tempVideoFile != null) {
+                try {
+                    Files.deleteIfExists(tempVideoFile);
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
-    public VideoGenerationResult fallbackToKenBurns(VideoPromptRequest request, Throwable t) {
-        log.warn("Executing automatic Ken Burns pan/zoom fallback for scene: reason={}", t.getMessage());
-        return VideoGenerationResult.builder()
-                .videoBytes(new byte[0])
-                .mimeType("video/mp4")
-                .width(request.getWidth() > 0 ? request.getWidth() : 1920)
-                .height(request.getHeight() > 0 ? request.getHeight() : 1080)
-                .durationMs(request.getDurationSec() * 1000L)
-                .costUsd(BigDecimal.ZERO)
-                .providerTaskId("kenburns-fallback-" + System.currentTimeMillis())
-                .isFallbackKenBurns(true)
-                .build();
-    }
+    private String pollForVideoUrl(String taskId, Duration timeout) throws Exception {
+        int attempts = Math.max(1, pollMaxAttempts);
+        long delayMs = Math.max(10L, pollIntervalMs);
 
-    private String pollForVideoUrl(String taskId) throws Exception {
-        int maxAttempts = 20;
-        int delayMs = 3000;
-
-        for (int i = 0; i < maxAttempts; i++) {
+        for (int i = 0; i < attempts; i++) {
             Thread.sleep(delayMs);
 
-            String statusResponse = webClient.get()
-                    .uri("/videos/image2video/" + taskId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            String statusResponse = ProviderHttpSupport.executeWithRetry("klingPoll", () ->
+                    webClient.get()
+                            .uri("/videos/image2video/" + taskId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                            .retrieve()
+                            .bodyToMono(String.class)
+                            .block(timeout)
+            );
 
             JsonNode statusNode = objectMapper.readTree(statusResponse);
             String taskStatus = statusNode.path("data").path("task_status").asText();

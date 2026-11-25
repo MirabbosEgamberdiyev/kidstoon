@@ -12,6 +12,7 @@ import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.providers.model.ImageGenerationResult;
 import uz.kidstoon.providers.model.ImagePromptRequest;
+import uz.kidstoon.providers.resilience.ProviderHttpSupport;
 
 import java.math.BigDecimal;
 import java.util.Base64;
@@ -62,16 +63,16 @@ public class ImagenImageProvider implements ImageProvider {
                     )
             );
 
-            String response = webClient.post()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/models/imagen-3.0-generate-002:predict")
-                            .queryParam("key", apiKey)
-                            .build())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            String response = ProviderHttpSupport.executeWithRetry("imagenGenerate", () ->
+                    webClient.post()
+                            .uri("/models/imagen-3.0-generate-002:predict")
+                            .header("x-goog-api-key", apiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue(body)
+                            .retrieve()
+                            .bodyToMono(String.class)
+                            .block(java.time.Duration.ofSeconds(60))
+            );
 
             JsonNode root = objectMapper.readTree(response);
             JsonNode predictions = root.path("predictions");

@@ -2,7 +2,6 @@ package uz.kidstoon.providers.music;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -11,8 +10,10 @@ import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.providers.model.MusicGenerationResult;
 import uz.kidstoon.providers.model.MusicPromptRequest;
+import uz.kidstoon.providers.resilience.ProviderHttpSupport;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Map;
 
 @Slf4j
@@ -50,14 +51,16 @@ public class ElevenLabsMusicProvider implements MusicProvider {
                     "duration_seconds", request.getTargetDurationSec()
             );
 
-            byte[] audioBytes = webClient.post()
-                    .uri("/sound-generation")
-                    .header("xi-api-key", apiKey)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(byte[].class)
-                    .block();
+            byte[] audioBytes = ProviderHttpSupport.executeWithRetry("elevenLabsMusic", () ->
+                    webClient.post()
+                            .uri("/sound-generation")
+                            .header("xi-api-key", apiKey)
+                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                            .bodyValue(body)
+                            .retrieve()
+                            .bodyToMono(byte[].class)
+                            .block(Duration.ofSeconds(90))
+            );
 
             return MusicGenerationResult.builder()
                     .audioBytes(audioBytes)

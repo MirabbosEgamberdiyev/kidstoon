@@ -15,6 +15,7 @@ import uz.kidstoon.providers.model.ModerationResult;
 import uz.kidstoon.providers.model.ScriptGenerationResult;
 import uz.kidstoon.providers.model.ScriptPromptRequest;
 import uz.kidstoon.providers.model.VisionQcResult;
+import uz.kidstoon.providers.resilience.ProviderHttpSupport;
 import uz.kidstoon.providers.schema.ScriptSchemaValidator;
 
 import java.math.BigDecimal;
@@ -58,6 +59,9 @@ public class GeminiLlmProvider implements LlmProvider {
 
     @Override
     public ScriptGenerationResult generateScript(ScriptPromptRequest request) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new KidsToonException(ErrorCode.SCRIPT_VALIDATION_FAILED, "GEMINI_API_KEY is not configured");
+        }
         log.info("Generating script via Gemini for topic: '{}', languages: {}", request.getTopic(), request.getLanguages());
 
         // 1. Initial Prompt Guard Check
@@ -105,6 +109,14 @@ public class GeminiLlmProvider implements LlmProvider {
                         lastErrors
                 );
 
+            } catch (KidsToonException kex) {
+                if (kex.getErrorCode() == ErrorCode.PROMPT_SAFETY_VIOLATION) {
+                    throw kex;
+                }
+                log.error("Gemini API call failed on attempt {}", attempt, kex);
+                if (attempt == maxAttempts) {
+                    throw kex;
+                }
             } catch (Exception e) {
                 log.error("Gemini API call failed on attempt {}", attempt, e);
                 if (attempt == maxAttempts) {
@@ -121,15 +133,10 @@ public class GeminiLlmProvider implements LlmProvider {
         log.info("Evaluating image quality via Gemini Vision QC");
 
         if (apiKey == null || apiKey.isBlank()) {
-            log.warn("GEMINI_API_KEY is not configured; assuming image QC passes (mock mode)");
-            return VisionQcResult.builder()
-                    .passed(true)
-                    .score(95)
-                    .charactersPresentAndAccurate(true)
-                    .noTextOrWatermark(true)
-                    .kidSafe(true)
-                    .feedback("Mock QC passed")
-                    .build();
+            throw new KidsToonException(
+                    ErrorCode.IMAGE_GENERATION_FAILED,
+                    "GEMINI_API_KEY is not configured — Vision QC failing closed"
+            );
         }
 
         try {
@@ -166,43 +173,44 @@ public class GeminiLlmProvider implements LlmProvider {
                     )
             );
 
-            String response = webClient.post()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/models/" + model + ":generateContent")
-                            .queryParam("key", apiKey)
-                            .build())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .block();
+            String response = ProviderHttpSupport.executeWithRetry("geminiVisionQc", () ->
+                    webClient.post()
+                            .uri("/models/" + model + ":generateContent")
+                            .header("x-goog-api-key", apiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue(body)
+                            .retrieve()
+                            .bodyToMono(String.class)
+                            .block(java.time.Duration.ofSeconds(60))
+            );
 
             String jsonText = extractJsonText(response);
             JsonNode qcNode = objectMapper.readTree(jsonText);
 
-            boolean passed = qcNode.path("passed").asBoolean(true);
-            int score = qcNode.path("score").asInt(90);
+            boolean passed = qcNode.path("passed").asBoolean(false);
+            boolean kidSafe = qcNode.path("kidSafe").asBoolean(false);
+            boolean charsOk = qcNode.path("charactersPresentAndAccurate").asBoolean(false);
+            boolean noText = qcNode.path("noTextOrWatermark").asBoolean(false);
+            int score = qcNode.path("score").asInt(0);
 
             return VisionQcResult.builder()
-                    .passed(passed && score >= 80)
+                    .passed(passed && kidSafe && noText && score >= 80)
                     .score(score)
-                    .charactersPresentAndAccurate(qcNode.path("charactersPresentAndAccurate").asBoolean(true))
-                    .noTextOrWatermark(qcNode.path("noTextOrWatermark").asBoolean(true))
-                    .kidSafe(qcNode.path("kidSafe").asBoolean(true))
+                    .charactersPresentAndAccurate(charsOk)
+                    .noTextOrWatermark(noText)
+                    .kidSafe(kidSafe)
                     .feedback(qcNode.path("feedback").asText("Quality check completed"))
                     .build();
 
+        } catch (KidsToonException kex) {
+            throw kex;
         } catch (Exception e) {
-            log.error("Failed to execute Gemini Vision QC call", e);
-            // Default safe fallback if vision fails
-            return VisionQcResult.builder()
-                    .passed(true)
-                    .score(85)
-                    .charactersPresentAndAccurate(true)
-                    .noTextOrWatermark(true)
-                    .kidSafe(true)
-                    .feedback("Vision QC fallback pass due to API error: " + e.getMessage())
-                    .build();
+            log.error("Failed to execute Gemini Vision QC call — failing closed", e);
+            throw new KidsToonException(
+                    ErrorCode.IMAGE_GENERATION_FAILED,
+                    "Vision QC unavailable — failing closed: " + e.getMessage(),
+                    e
+            );
         }
     }
 
@@ -213,8 +221,7 @@ public class GeminiLlmProvider implements LlmProvider {
 
     private String callGeminiGenerateContent(String systemInstruction, String userPrompt) {
         if (apiKey == null || apiKey.isBlank()) {
-            log.warn("GEMINI_API_KEY is not configured; using deterministic fallback mock payload");
-            return MockLlmProvider.getSampleValidScriptJson();
+            throw new KidsToonException(ErrorCode.SCRIPT_VALIDATION_FAILED, "GEMINI_API_KEY is not configured");
         }
 
         Map<String, Object> body = Map.of(
@@ -231,16 +238,16 @@ public class GeminiLlmProvider implements LlmProvider {
                 )
         );
 
-        return webClient.post()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/models/" + model + ":generateContent")
-                        .queryParam("key", apiKey)
-                        .build())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(String.class)
-                .block();
+        return ProviderHttpSupport.executeWithRetry("geminiGenerateContent", () ->
+                webClient.post()
+                        .uri("/models/" + model + ":generateContent")
+                        .header("x-goog-api-key", apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(body)
+                        .retrieve()
+                        .bodyToMono(String.class)
+                        .block(java.time.Duration.ofSeconds(60))
+        );
     }
 
     private String extractJsonText(String rawResponse) {
