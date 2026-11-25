@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1 / Stage 2) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–4) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -91,21 +91,18 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 **P0-6 ✅ [Tuzatildi — Stage 1] Profil o'rnatilmasa prod dev secretlar bilan ishlaydi**
 - `app/src/main/resources/application.yml:5` — `active: ${SPRING_PROFILES_ACTIVE:local}` → dev JWT/AES kalitlari + validator yumshoq rejimda.
 
-**P0-7 ❌ [Ochiq — Stage 4] Video konveyeri SCRIPT bosqichidan keyin to'xtaydi**
-- Barcha workerlar keyingi bosqichni `eventType = "STAGE_READY"` bilan yozadi (`ScriptStageWorker.java:156,167`, `MusicStageWorker.java:153`, `ImageStageWorker.java:175`, `ClipStageWorker.java:174`).
-- `scheduler/.../jobs/OutboxRelayJob.java:83-106` — `determineRoutingKey` faqat `StageExecutionEvent`/`DistributionTriggerEvent` ni taniydi → `"event.stage_ready"` → hech qanday navbat bog'lanmagan → broker **jimgina tashlaydi**, outbox qatori esa `SENT` deb belgilanadi.
-- `OutboxRelayJob.java:52-55` — payload `String` sifatida `Jackson2JsonMessageConverter`ga beriladi → ikki marta JSON-kodlanadi ⚠️.
-- `RenderStageWorker:281` `StageExecutionEvent` yuboradi, `DistributionWorker` esa `DistributionTriggerEvent` kutadi.
-- `PipelineEndToEndTest` hammasini mock qiladi va relay'ni sinamaydi.
+**P0-7 ✅ [Tuzatildi — Stage 4] Video konveyeri SCRIPT bosqichidan keyin to'xtaydi**
+- Barcha workerlar `StageExecutionEvent` bilan yozishga o'tkazildi (`Script/Character/Music/Image/ClipStageWorker`); `RenderStageWorker` esa har bir target uchun `DistributionTriggerEvent` chiqaradi.
+- `OutboxRelayJob` endi xom UTF-8 JSON baytlar va `__TypeId__` header yuboradi, noma'lum stage/eventType uchun `IllegalStateException` tashlaydi va `SENT` dan oldin RabbitMQ publisher confirm (`CorrelationData` + `mandatory=true`) kutadi.
+- `PipelineQueues.QUEUE_JOB_STATUS` + `JobStatusEventListener` orqali SSE status eventlari ham uzilishsiz marshrutlanadi; `RabbitMqPipelineReliabilityIT` real RabbitMQ + PostgreSQL bilan tasdiqlandi.
 
-**P0-8 ❌ [Ochiq — Stage 4/6] DistributionWorker ack qilmaydi; xato holatlari rollback bo'ladi → dublikat YouTube videolar**
-- `youtube/.../worker/DistributionWorker.java:44-46` — umumiy factory `MANUAL` ack (`RabbitMqTopologyConfig.java:63`), lekin listenerda `Channel` parametri yo'q, `basicAck` hech qachon chaqirilmaydi → prefetch to'lgach consumer to'xtaydi; restartda hammasi qayta yetkaziladi.
-- `:97-115` — catch bloklari FAILED/lastError'ni saqlaydi va `@Transactional` ichida qayta throw qiladi → saqlangan `youtubeVideoId` ham rollback.
-- **Ssenariy:** video yuklandi → thumbnail kvota xatosi → rollback → qayta yetkazish → **bolalar kanalida bir xil video ikki marta ommaviy**.
+**P0-8 ✅ [Tuzatildi — Stage 4] DistributionWorker ack qilmaydi; xato holatlari rollback bo'ladi → dublikat YouTube videolar**
+- `DistributionWorker` endi `Channel` + `@Header(AmqpHeaders.DELIVERY_TAG)` qabul qiladi va `heavyStageRabbitListenerContainerFactory` (`ackMode = MANUAL`, `prefetch = 1`) da ishlaydi.
+- `resumableUploader.uploadVideo` va `postUploadProcessor.processPostUpload` DB tranzaksiyasidan tashqarida bajariladi; `youtubeVideoId` post-uploaddan oldin alohida tranzaksiyada saqlanadi; xatolikda retry yoki `basicReject` ishlaydi.
 
-**P0-9 ❌ [Ochiq — Stage 4] Retry cheksiz — attempt hisoblagichi o'smaydi**
-- `ScriptStageWorker.java:142-149`, `RenderStageWorker.java:314-321` va boshqalar — `basicNack(tag, false, true)` aynan o'sha body'ni qaytaradi → `event.getAttempt()` doim 1 → `>= 3 → DLQ` hech qachon ishlamaydi.
-- **Ssenariy:** Gemini kaliti eskirdi → issiq qayta yetkazish tsikli; har aylanishda pullik provayder chaqiriladi va yangi `job_stage_run` qatori qo'shiladi.
+**P0-9 ✅ [Tuzatildi — Stage 4] Retry cheksiz — attempt hisoblagichi o'smaydi**
+- `basicNack(tag, false, true)` barcha 6 ta stage workerda olib tashlandi; `RabbitStageRetryDispatcher` va `pipeline.<stage>.retry` TTL navbatlari (`30s · 2^(attempt-1)` + `attempt + 1`) bilan almashtirildi.
+- Retryable bo'lmagan xatolar yoki `attempt >= maxAttempts` (3) bo'lsa `StageExecutionCoordinator` + `JobFailureService.failAndRefund` kreditlarni qaytarib DLQ ga (`basicReject`) yuboradi.
 
 **P0-10 ❌ [Ochiq — Stage 5] Prod'da jim Mock fallback — bolalar xavfsizligi QC chetlab o'tiladi**
 - `pipeline/.../provider/ResilientLlmProvider.java:75-79,101-107` (Image/Music/Video ham) — primary yiqilsa `mock*` provayderga o'tadi.
@@ -137,16 +134,16 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-8 ✅ | [Tuzatildi — Stage 3] Payme cancel kreditlarni qaytaradi (`CreditService.revokeCredits`), `GetStatement` range queryga o'tdi; Click/Stripe `CANCELLED` buyurtmani tiriltirmaydi va summani tekshiradi; Stripe 300s timestamp tolerance | `PaymeMerchantService.java`, `ClickShopService.java`, `StripePaymentService.java` |
 | P1-9 ⏳ | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi *(Stage 2 RabbitMQ `tenantId` & AOP kontekst ✅ / Stage 5 provayder & byudjet ❌)* | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
 | P1-10 ✅ | Controllerlar JPA entity qaytaradi (`TenantController`, `StaffAdminController` DTO'ga o'tkazildi, secretlarga `@JsonIgnore` qo'yildi) | `TenantController.java`, `StaffAdminController.java` |
-| P1-11 ❌ | Parallel stage'lar state machine bilan to'qnashadi (MUSIC CHARACTERS'dan oldin tugasa → exception → cheksiz retry) | `JobStateMachine.java:59-69`, `MusicStageWorker.java:140` |
+| P1-11 ✅ | [Tuzatildi — Stage 4] Parallel `CHARACTERS`/`MUSIC` join (`V14` `characters_completed`, `music_completed` + `findByIdWithLock` + `completeParallelBranch`) har ikki tugash tartibida xatosiz ishlaydi | `JobStateMachine.java`, `CharacterStageWorker.java`, `MusicStageWorker.java`, `V14` |
 | P1-12 ❌ | FFmpeg timeout hech qachon ishlamaydi — stdout EOF gacha o'qiladi, keyin `waitFor` | `render/.../ffmpeg/ProcessExecutor.java:31-38` |
-| P1-13 ❌ | Stage workerlar redelivery'da idempotent emas → pullik provayder qayta chaqiriladi, dublikat Asset; ack commit'dan oldin | `RenderStageWorker.java:91-99,304` |
-| P1-14 ❌ | Pipeline yiqilganda kredit qaytarilmaydi (email esa "qaytarildi" deydi) | `StuckJobWatchdog.java:92-95`, workerlar |
+| P1-13 ✅ | [Tuzatildi — Stage 4] Barcha workerlarda `JobStageRun` idempotency (`findFirstByJobIdAndStageAndInputHashAndStatus`), `V14` `uk_asset_active_slot` unikal indeksi va DB commit → `basicAck` tartibi joriy qilindi | `Character/Music/Image/Clip/RenderStageWorker`, `V14` |
+| P1-14 ✅ | [Tuzatildi — Stage 4] Yagona `JobFailureService.failAndRefund` barcha stage workerlar, `StuckJobWatchdog` va `DistributionWorker` da kreditlarni idempotent qaytaradi va xabarnoma yozadi | `JobFailureService.java`, `StageExecutionCoordinator.java`, `StuckJobWatchdog.java` |
 | P1-15 ❌ | Har qanday vaqtinchalik xato (timeout/5xx) YouTube hisobini NEEDS_RECONNECT qiladi; `invalid_grant` farqlanmaydi | `GoogleOAuthService.java:218-222` |
 | P1-16 ✅ | YouTube hisobi upsert `(tenant_id, google_subject)` bo'yicha tenantga bog'landi (`V13`, `GoogleOAuthService`) | `GoogleOAuthService.java`, `V13` |
 | P1-17 ✅ | Presigned URL va S3 kalit tekshiruvi barcha obyektlarda `tenants/{tenantId}/...` prefiksini majburiy qildi (15m TTL) | `TenantStorageKeyResolver.java` |
 | P1-18 ❌ | Provayder HTTP chaqiruvlarida timeout yo'q, `.block()` muddatsiz → listener thread va DB ulanishi abadiy band | `providers/.../config/WebClientConfig.java:12-19` |
 | P1-19 ❌ | Kling klip yuklab olish doim yiqiladi (256KB `maxInMemorySize`) → jimgina Ken Burns | `KlingVideoProvider.java:~84-88` |
-| P1-20 ❌ | yml'dagi listener sozlamalari e'tiborsiz (prefetch 250, concurrency 1) — factory configurer'siz yasalgan | `RabbitMqTopologyConfig.java:55-69` |
+| P1-20 ✅ | [Tuzatildi — Stage 4] `RabbitMqTopologyConfig` `SimpleRabbitListenerContainerFactoryConfigurer` orqali `yml` sozlamalarini qo'llaydi; og'ir navbatlar (`clips`, `render`, `distribution`) uchun `heavyStageRabbitListenerContainerFactory` (`prefetch=1`) yaratildi | `RabbitMqTopologyConfig.java` |
 | P1-21 ❌ | KEDA `q.render.jobs` ni kuzatadi, haqiqiy navbat `pipeline.render`; HPA va KEDA bir Deployment uchun kurashadi | `deploy/k8s/13-keda-scaledobject.yaml:22`, `12-hpa.yaml` |
 | P1-22 ❌ | Render worker: probe yo'q; `sh -c` exec'siz → SIGTERM Java'ga yetmaydi; RWX PVC `standard` class'da Pending | `Dockerfile.render-worker:80`, `k8s/11`, `03-pvc.yaml` |
 | P1-23 ❌ | nginx: location ichidagi `add_header` meros headerlarni o'chiradi → `index.html` X-Frame-Options'siz; CSP/HSTS yo'q; `client_max_body_size` 1m | `user-ui/nginx.conf:28-32`, `admin-ui/nginx.conf` |
