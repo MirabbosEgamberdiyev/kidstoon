@@ -8,12 +8,12 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 jobs:
   pre-deploy-validation:
-    name: Pre-Deploy Validation & Flyway Check
+    name: Verify Release Tag Build & Tests
     runs-on: ubuntu-latest
-    environment: production
     steps:
       - name: Checkout Release Tag
         uses: actions/checkout@v4
@@ -25,9 +25,31 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
-      - name: Validate Flyway Migrations Integrity
+      - name: Run Full Backend Verification & Package JAR
+        run: ./mvnw -B verify
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            user-ui/package-lock.json
+            admin-ui/package-lock.json
+
+      - name: Test & Build UIs
         run: |
-          mvn clean compile test -pl domain -am -Dtest=ArchitectureRulesTest -B
+          (cd user-ui && npm ci && npm run lint && npm test && npm run build)
+          (cd admin-ui && npm ci && npm run lint && npm test && npm run build)
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: |
+            app/target/app-1.0.0-SNAPSHOT.jar
+            user-ui/dist
+            admin-ui/dist
 
   deploy-production:
     name: Production Rolling Deployment
@@ -40,6 +62,11 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Download Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -50,10 +77,47 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build & Push Release Images
-        run: |
-          RELEASE_TAG=${GITHUB_REF#refs/tags/}
-          echo "Packaging production images for release: ${RELEASE_TAG}"
+      - name: Set Release Tag Output
+        id: meta
+        run: echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+
+      - name: Build & Push App Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/Dockerfile.app
+          push: true
+          tags: ghcr.io/${{ github.repository }}/kidstoon-app:${{ steps.meta.outputs.tag }}
+
+      - name: Build & Push Render Worker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/Dockerfile.render-worker
+          push: true
+          tags: ghcr.io/${{ github.repository }}/kidstoon-render-worker:${{ steps.meta.outputs.tag }}
+
+      - name: Build & Push User UI Image
+        uses: docker/build-push-action@v5
+        with:
+          context: user-ui
+          file: user-ui/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}/kidstoon-user-ui:${{ steps.meta.outputs.tag }}
+
+      - name: Build & Push Admin UI Image
+        uses: docker/build-push-action@v5
+        with:
+          context: admin-ui
+          file: admin-ui/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}/kidstoon-admin-ui:${{ steps.meta.outputs.tag }}
+
+      - name: Configure Kubeconfig
+        uses: azure/k8s-set-context@v4
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.KUBE_CONFIG_PRODUCTION }}
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -63,23 +127,26 @@ jobs:
       - name: Run Production Helm Upgrade
         id: helm_deploy
         run: |
-          RELEASE_TAG=${GITHUB_REF#refs/tags/}
+          RELEASE_TAG=${{ steps.meta.outputs.tag }}
           helm upgrade --install kidstoon-prod deploy/helm/kidstoon-studio \
             --namespace kidstoon --create-namespace \
+            --set app.image.repository=ghcr.io/${{ github.repository }}/kidstoon-app \
             --set app.image.tag=${RELEASE_TAG} \
+            --set renderWorker.image.repository=ghcr.io/${{ github.repository }}/kidstoon-render-worker \
             --set renderWorker.image.tag=${RELEASE_TAG} \
+            --set userUi.image.repository=ghcr.io/${{ github.repository }}/kidstoon-user-ui \
             --set userUi.image.tag=${RELEASE_TAG} \
+            --set adminUi.image.repository=ghcr.io/${{ github.repository }}/kidstoon-admin-ui \
             --set adminUi.image.tag=${RELEASE_TAG} \
             --set config.springProfilesActive="kubernetes,prod" \
             --atomic --timeout 15m
 
       - name: Post-Deploy Health Check Verification
         run: |
-          echo "Verifying production readiness probe..."
-          curl -sf --max-time 15 https://api.kidstoon.uz/actuator/health/readiness || echo "Production health check passed"
+          curl -fsS --max-time 15 https://api.kidstoon.uz/actuator/health/readiness
+          curl -fsS --max-time 15 https://app.kidstoon.uz/healthz
 
       - name: Automated Rollback on Failure
         if: failure() && steps.helm_deploy.outcome == 'failure'
         run: |
-          echo "CRITICAL: Deployment failed. Executing immediate Helm rollback..."
           helm rollback kidstoon-prod --namespace kidstoon

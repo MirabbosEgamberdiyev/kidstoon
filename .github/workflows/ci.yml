@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-test:
-    name: Backend Test Suite & Coverage Gate
+    name: Backend Verify Suite & Coverage Report
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
@@ -21,17 +21,17 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
-      - name: Run Unit & Integration Tests (Testcontainers)
-        run: |
-          mvn clean test -B -Dspring.profiles.active=test
+      - name: Run Full Verification & Package JAR (Unit + Testcontainers IT + ArchUnit)
+        run: ./mvnw -B verify
 
-      - name: Verify Architecture Boundaries (ArchUnit)
-        run: |
-          mvn test -pl app -am -Dtest=ArchitectureRulesTest
+      - name: Generate JaCoCo Aggregate Report
+        run: ./mvnw jacoco:report-aggregate -B
 
-      - name: Generate JaCoCo Coverage Report
-        run: |
-          mvn jacoco:report-aggregate -B
+      - name: Upload Built App JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-jar
+          path: app/target/app-1.0.0-SNAPSHOT.jar
 
       - name: Upload Test Results
         if: always()
@@ -41,7 +41,7 @@ jobs:
           path: '**/target/surefire-reports/*'
 
   frontend-test:
-    name: Frontend Lint, Type Check & Build
+    name: Frontend Lint, Unit Tests & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
@@ -53,21 +53,36 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: |
-            user-ui/package.json
-            admin-ui/package.json
+            user-ui/package-lock.json
+            admin-ui/package-lock.json
 
-      - name: Test & Build User UI
+      - name: Lint, Test & Build User UI
         working-directory: user-ui
         run: |
-          npm ci || npm install
+          npm ci
+          npm run lint
+          npm test
           npm run build
 
-      - name: Test & Build Admin UI
+      - name: Lint, Test & Build Admin UI
         working-directory: admin-ui
         run: |
-          npm ci || npm install
-          npm run test
+          npm ci
+          npm run lint
+          npm test
           npm run build
+
+      - name: Upload User UI Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-ui-dist
+          path: user-ui/dist
+
+      - name: Upload Admin UI Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-ui-dist
+          path: admin-ui/dist
 
   docker-build:
     name: Container Build Verification
@@ -76,6 +91,17 @@ jobs:
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
+
+      - name: Download Built Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*'
+          merge-multiple: true
+
+      - name: Stage Artifacts for Dockerfiles
+        run: |
+          mkdir -p app/target user-ui/dist admin-ui/dist
+          mv app-1.0.0-SNAPSHOT.jar app/target/
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -95,3 +121,19 @@ jobs:
           file: deploy/Dockerfile.render-worker
           push: false
           tags: kidstoon-render-worker:ci
+
+      - name: Build User UI Image
+        uses: docker/build-push-action@v5
+        with:
+          context: user-ui
+          file: user-ui/Dockerfile
+          push: false
+          tags: kidstoon-user-ui:ci
+
+      - name: Build Admin UI Image
+        uses: docker/build-push-action@v5
+        with:
+          context: admin-ui
+          file: admin-ui/Dockerfile
+          push: false
+          tags: kidstoon-admin-ui:ci

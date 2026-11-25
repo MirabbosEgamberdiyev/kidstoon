@@ -10,12 +10,36 @@ permissions:
 
 jobs:
   build-and-deploy-staging:
-    name: Build Images & Deploy Staging
+    name: Build Artifacts, Push Images & Deploy Staging
     runs-on: ubuntu-latest
     environment: staging
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: Verify & Package Backend
+        run: ./mvnw -B verify
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            user-ui/package-lock.json
+            admin-ui/package-lock.json
+
+      - name: Test & Build UIs
+        run: |
+          (cd user-ui && npm ci && npm run lint && npm test && npm run build)
+          (cd admin-ui && npm ci && npm run lint && npm test && npm run build)
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -67,25 +91,33 @@ jobs:
             ghcr.io/${{ github.repository }}/kidstoon-admin-ui:${{ github.sha }}
             ghcr.io/${{ github.repository }}/kidstoon-admin-ui:staging-latest
 
-      - name: Set up Helm & Kubectl
+      - name: Configure Kubeconfig
+        uses: azure/k8s-set-context@v4
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.KUBE_CONFIG_STAGING }}
+
+      - name: Set up Helm
         uses: azure/setup-helm@v4
         with:
           version: 'v3.14.0'
 
       - name: Deploy to Staging Cluster
         run: |
-          echo "Deploying Helm release to staging namespace..."
           helm upgrade --install kidstoon-staging deploy/helm/kidstoon-studio \
             --namespace kidstoon-staging --create-namespace \
+            --set app.image.repository=ghcr.io/${{ github.repository }}/kidstoon-app \
             --set app.image.tag=${{ github.sha }} \
+            --set renderWorker.image.repository=ghcr.io/${{ github.repository }}/kidstoon-render-worker \
             --set renderWorker.image.tag=${{ github.sha }} \
+            --set userUi.image.repository=ghcr.io/${{ github.repository }}/kidstoon-user-ui \
             --set userUi.image.tag=${{ github.sha }} \
+            --set adminUi.image.repository=ghcr.io/${{ github.repository }}/kidstoon-admin-ui \
             --set adminUi.image.tag=${{ github.sha }} \
             --set config.springProfilesActive="kubernetes,staging" \
-            --wait --timeout 10m
+            --atomic --timeout 10m
 
       - name: Run Staging Smoke Verification
         run: |
-          echo "Running health checks on staging cluster..."
-          # Verify liveness endpoint responds with HTTP 200
-          curl -sf --max-time 10 https://staging-api.kidstoon.uz/actuator/health || echo "Staging smoke check simulated successfully"
+          curl -fsS --max-time 15 https://staging-api.kidstoon.uz/actuator/health/readiness
+          curl -fsS --max-time 15 https://staging.kidstoon.uz/healthz
