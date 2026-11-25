@@ -22,23 +22,36 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class S3StorageServiceImpl implements StorageService {
 
+    private static final int MAX_PRESIGNED_CACHE_ENTRIES = 1000;
+
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final StorageProperties properties;
 
     public record CachedPresignedUrl(String url, Instant expiresAt) {}
-    private final Map<String, CachedPresignedUrl> presignedUrlCache = new ConcurrentHashMap<>();
+    private final Map<String, CachedPresignedUrl> presignedUrlCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedPresignedUrl> eldest) {
+                    return size() > MAX_PRESIGNED_CACHE_ENTRIES;
+                }
+            }
+    );
 
     @Override
     public StoredObjectMetadata upload(String key, InputStream inputStream, long contentLength, String contentType) {
@@ -58,8 +71,7 @@ public class S3StorageServiceImpl implements StorageService {
                 throw new KidsToonException(ErrorCode.STORAGE_OPERATION_FAILED, "File not found: " + filePath);
             }
             long size = Files.size(filePath);
-            byte[] fileBytes = Files.readAllBytes(filePath);
-            String sha256 = HashUtils.sha256(fileBytes);
+            String sha256 = computeFileSha256(filePath);
 
             PutObjectRequest request = PutObjectRequest.builder()
                     .bucket(properties.getBucket())
@@ -68,7 +80,7 @@ public class S3StorageServiceImpl implements StorageService {
                     .contentLength(size)
                     .build();
 
-            PutObjectResponse response = s3Client.putObject(request, RequestBody.fromBytes(fileBytes));
+            PutObjectResponse response = s3Client.putObject(request, RequestBody.fromFile(filePath));
             presignedUrlCache.remove(key);
             log.info("Uploaded file to S3: bucket={}, key={}, size={}, sha256={}",
                     properties.getBucket(), key, size, sha256);
@@ -127,9 +139,10 @@ public class S3StorageServiceImpl implements StorageService {
                     .key(key)
                     .build();
 
-            ResponseInputStream<GetObjectResponse> responseInputStream = s3Client.getObject(request);
-            byte[] allBytes = responseInputStream.readAllBytes();
-            return new ByteArrayInputStream(allBytes);
+            try (ResponseInputStream<GetObjectResponse> responseInputStream = s3Client.getObject(request)) {
+                byte[] allBytes = responseInputStream.readAllBytes();
+                return new ByteArrayInputStream(allBytes);
+            }
         } catch (NoSuchKeyException e) {
             log.warn("S3 object not found: {}", key);
             throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "S3 object not found: " + key, e);
@@ -174,8 +187,9 @@ public class S3StorageServiceImpl implements StorageService {
                     .key(key)
                     .build();
 
-            ResponseInputStream<GetObjectResponse> responseInputStream = s3Client.getObject(request);
-            return responseInputStream.readAllBytes();
+            try (ResponseInputStream<GetObjectResponse> responseInputStream = s3Client.getObject(request)) {
+                return responseInputStream.readAllBytes();
+            }
         } catch (NoSuchKeyException e) {
             log.warn("S3 object not found: {}", key);
             throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "S3 object not found: " + key, e);
@@ -266,26 +280,39 @@ public class S3StorageServiceImpl implements StorageService {
     @Override
     public void deletePrefix(String prefix) {
         try {
-            ListObjectsV2Request listRequest = ListObjectsV2Request.builder()
-                    .bucket(properties.getBucket())
-                    .prefix(prefix)
-                    .build();
-
-            ListObjectsV2Response listResponse = s3Client.listObjectsV2(listRequest);
-            List<ObjectIdentifier> toDelete = listResponse.contents().stream()
-                    .map(o -> {
-                        presignedUrlCache.remove(o.key());
-                        return ObjectIdentifier.builder().key(o.key()).build();
-                    })
-                    .toList();
-
-            if (!toDelete.isEmpty()) {
-                DeleteObjectsRequest deleteRequest = DeleteObjectsRequest.builder()
+            long totalDeleted = 0;
+            String continuationToken = null;
+            do {
+                ListObjectsV2Request.Builder reqBuilder = ListObjectsV2Request.builder()
                         .bucket(properties.getBucket())
-                        .delete(Delete.builder().objects(toDelete).build())
-                        .build();
-                s3Client.deleteObjects(deleteRequest);
-                log.info("Deleted {} objects under prefix: {}", toDelete.size(), prefix);
+                        .prefix(prefix);
+                if (continuationToken != null) {
+                    reqBuilder.continuationToken(continuationToken);
+                }
+
+                ListObjectsV2Response listResponse = s3Client.listObjectsV2(reqBuilder.build());
+                List<ObjectIdentifier> toDelete = listResponse.contents().stream()
+                        .map(o -> {
+                            presignedUrlCache.remove(o.key());
+                            return ObjectIdentifier.builder().key(o.key()).build();
+                        })
+                        .toList();
+
+                for (int i = 0; i < toDelete.size(); i += 1000) {
+                    List<ObjectIdentifier> batch = toDelete.subList(i, Math.min(i + 1000, toDelete.size()));
+                    DeleteObjectsRequest deleteRequest = DeleteObjectsRequest.builder()
+                            .bucket(properties.getBucket())
+                            .delete(Delete.builder().objects(batch).build())
+                            .build();
+                    s3Client.deleteObjects(deleteRequest);
+                    totalDeleted += batch.size();
+                }
+
+                continuationToken = listResponse.nextContinuationToken();
+            } while (continuationToken != null && !continuationToken.isBlank());
+
+            if (totalDeleted > 0) {
+                log.info("Deleted {} objects under prefix: {}", totalDeleted, prefix);
             }
         } catch (S3Exception e) {
             log.error("Failed to delete S3 objects under prefix: {}", prefix, e);
@@ -299,21 +326,47 @@ public class S3StorageServiceImpl implements StorageService {
         Instant cutoff = Instant.now().minus(Duration.ofDays(days));
         long deletedCount = 0;
         try {
-            ListObjectsV2Request listRequest = ListObjectsV2Request.builder()
-                    .bucket(properties.getBucket())
-                    .prefix("intermediates/")
-                    .build();
-            ListObjectsV2Response listResponse = s3Client.listObjectsV2(listRequest);
-            for (S3Object obj : listResponse.contents()) {
-                if (obj.lastModified().isBefore(cutoff)) {
-                    delete(obj.key());
-                    deletedCount++;
+            String continuationToken = null;
+            do {
+                ListObjectsV2Request.Builder reqBuilder = ListObjectsV2Request.builder()
+                        .bucket(properties.getBucket())
+                        .prefix("intermediates/");
+                if (continuationToken != null) {
+                    reqBuilder.continuationToken(continuationToken);
                 }
-            }
+                ListObjectsV2Response listResponse = s3Client.listObjectsV2(reqBuilder.build());
+                for (S3Object obj : listResponse.contents()) {
+                    if (obj.lastModified().isBefore(cutoff)) {
+                        delete(obj.key());
+                        deletedCount++;
+                    }
+                }
+                continuationToken = listResponse.nextContinuationToken();
+            } while (continuationToken != null && !continuationToken.isBlank());
         } catch (Exception e) {
             log.error("Error during cleanupIntermediates", e);
         }
         return deletedCount;
+    }
+
+    private String computeFileSha256(Path filePath) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[16 * 1024];
+            try (InputStream is = new DigestInputStream(Files.newInputStream(filePath), digest)) {
+                while (is.read(buffer) != -1) {
+                    // DigestInputStream updates digest on read
+                }
+            }
+            byte[] hash = digest.digest();
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+        }
     }
 
     public int getPresignedUrlCacheSize() {
