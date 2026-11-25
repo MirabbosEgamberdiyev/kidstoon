@@ -1,5 +1,6 @@
 package uz.kidstoon.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,6 +35,7 @@ public class UserAccount extends BaseEntity {
     @Builder.Default
     private boolean emailVerified = false;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -63,20 +65,24 @@ public class UserAccount extends BaseEntity {
     @Builder.Default
     private boolean mfaEnabled = false;
 
+    @JsonIgnore
     @Column(name = "mfa_secret", columnDefinition = "TEXT")
     private String mfaSecret;
 
+    @JsonIgnore
     @Column(name = "pending_mfa_secret", columnDefinition = "TEXT")
     private String pendingMfaSecret;
 
     @Column(name = "mfa_last_used_step")
     private Long mfaLastUsedStep;
 
+    @JsonIgnore
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "recovery_codes", nullable = false, columnDefinition = "TEXT[]")
     @Builder.Default
     private List<String> recoveryCodes = new ArrayList<>();
 
+    @JsonIgnore
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "pending_recovery_codes", nullable = false, columnDefinition = "TEXT[]")
     @Builder.Default

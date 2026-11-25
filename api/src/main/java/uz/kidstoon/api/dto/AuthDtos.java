@@ -357,4 +357,65 @@ public class AuthDtos {
         @NotBlank
         private String reason;
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TenantSummaryDto {
+        private UUID id;
+        private String name;
+        private TenantType type;
+        private String planId;
+        private uz.kidstoon.common.enums.TenantStatus status;
+        private String country;
+        private int moderationViolationCount;
+        private boolean flaggedForReview;
+        private int concurrencyLimit;
+        private int dailyYoutubeUploadsLimit;
+        private java.time.Instant createdAt;
+        private java.time.Instant updatedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TenantMemberDto {
+        private UUID id;
+        private UUID userId;
+        private String email;
+        private String displayName;
+        private TenantRole role;
+        private String status;
+        private java.time.Instant createdAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class InvitationResponseDto {
+        private UUID id;
+        private UUID tenantId;
+        private String email;
+        private TenantRole role;
+        private java.time.Instant expiresAt;
+        private java.time.Instant acceptedAt;
+        private java.time.Instant createdAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffTenantUserDto {
+        private UUID id;
+        private String email;
+        private String displayName;
+        private String role;
+        private String locale;
+        private boolean active;
+        private java.time.Instant createdAt;
+    }
 }

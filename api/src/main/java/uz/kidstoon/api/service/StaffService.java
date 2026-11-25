@@ -337,8 +337,34 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
-    public List<Tenant> listAllTenants() {
-        return tenantRepository.findAll();
+    public List<TenantSummaryDto> listAllTenants() {
+        return tenantRepository.findAll().stream()
+                .map(this::toTenantSummaryDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TenantSummaryDto> listFlaggedTenants() {
+        return tenantRepository.findByFlaggedForReviewTrue().stream()
+                .map(this::toTenantSummaryDto)
+                .toList();
+    }
+
+    public TenantSummaryDto toTenantSummaryDto(Tenant tenant) {
+        return TenantSummaryDto.builder()
+                .id(tenant.getId())
+                .name(tenant.getName())
+                .type(tenant.getType())
+                .planId(tenant.getPlanId())
+                .status(tenant.getStatus())
+                .country(tenant.getCountry())
+                .moderationViolationCount(tenant.getModerationViolationCount())
+                .flaggedForReview(tenant.isFlaggedForReview())
+                .concurrencyLimit(tenant.getConcurrencyLimit())
+                .dailyYoutubeUploadsLimit(tenant.getDailyYoutubeUploadsLimit())
+                .createdAt(tenant.getCreatedAt())
+                .updatedAt(tenant.getUpdatedAt())
+                .build();
     }
 
     @Transactional(readOnly = true)

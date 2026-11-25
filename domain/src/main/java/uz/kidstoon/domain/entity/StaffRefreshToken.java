@@ -1,5 +1,6 @@
 package uz.kidstoon.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -39,6 +40,7 @@ public class StaffRefreshToken {
     @JoinColumn(name = "staff_id", nullable = false)
     private StaffUser staff;
 
+    @JsonIgnore
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     private String tokenHash;
 

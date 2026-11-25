@@ -106,10 +106,10 @@ class StaffAdminControllerTest {
     @Test
     @DisplayName("listTenants delegates to staffService")
     void testListTenants() {
-        Tenant tenant = Tenant.builder().name("T1").build();
+        TenantSummaryDto tenant = TenantSummaryDto.builder().id(UUID.randomUUID()).name("T1").build();
         when(staffService.listAllTenants()).thenReturn(List.of(tenant));
 
-        ResponseEntity<List<Tenant>> response = controller.listTenants();
+        ResponseEntity<List<TenantSummaryDto>> response = controller.listTenants();
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).hasSize(1);
@@ -155,7 +155,7 @@ class StaffAdminControllerTest {
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(appUserRepository.save(any(AppUser.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ResponseEntity<AppUser> response = controller.toggleUserStatus(userId);
+        ResponseEntity<StaffTenantUserDto> response = controller.toggleUserStatus(userId);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).isNotNull();

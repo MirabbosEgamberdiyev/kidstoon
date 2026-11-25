@@ -4,8 +4,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import uz.kidstoon.api.dto.AuthDtos.InvitationResponseDto;
 import uz.kidstoon.api.dto.AuthDtos.InviteMemberRequest;
-import uz.kidstoon.api.dto.AuthDtos.TenantDto;
+import uz.kidstoon.api.dto.AuthDtos.TenantMemberDto;
+import uz.kidstoon.api.dto.AuthDtos.TenantSummaryDto;
 import uz.kidstoon.api.security.JwtTokenProvider;
 import uz.kidstoon.common.enums.TenantRole;
 import uz.kidstoon.common.error.ErrorCode;
@@ -38,20 +40,34 @@ public class TenantService {
     private final JwtTokenProvider tokenProvider;
 
     @Transactional(readOnly = true)
-    public Tenant getCurrentTenant() {
+    public TenantSummaryDto getCurrentTenant() {
         UUID tenantId = TenantContextHolder.requireTenantId();
-        return tenantRepository.findById(tenantId)
+        Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Tenant not found: " + tenantId));
+        return toTenantSummaryDto(tenant);
     }
 
     @Transactional(readOnly = true)
-    public List<Membership> listCurrentTenantMembers() {
+    public List<TenantMemberDto> listCurrentTenantMembers() {
         UUID tenantId = TenantContextHolder.requireTenantId();
-        return membershipRepository.findByTenantId(tenantId);
+        return membershipRepository.findByTenantId(tenantId).stream()
+                .map(m -> {
+                    UserAccount u = m.getUser();
+                    return TenantMemberDto.builder()
+                            .id(m.getId())
+                            .userId(u != null ? u.getId() : null)
+                            .email(u != null ? u.getEmail() : null)
+                            .displayName(u != null ? u.getDisplayName() : null)
+                            .role(m.getRole())
+                            .status(u != null && u.getStatus() != null ? u.getStatus().name() : null)
+                            .createdAt(m.getCreatedAt())
+                            .build();
+                })
+                .toList();
     }
 
     @Transactional
-    public Invitation inviteMember(InviteMemberRequest request) {
+    public InvitationResponseDto inviteMember(InviteMemberRequest request) {
         UUID tenantId = TenantContextHolder.requireTenantId();
         UUID callerUserId = TenantContextHolder.getContext().map(ctx -> ctx.getUserId()).orElse(null);
 
@@ -77,7 +93,33 @@ public class TenantService {
                 .expiresAt(Instant.now().plus(7, ChronoUnit.DAYS))
                 .build();
 
-        return invitationRepository.save(invitation);
+        Invitation saved = invitationRepository.save(invitation);
+        return InvitationResponseDto.builder()
+                .id(saved.getId())
+                .tenantId(tenant.getId())
+                .email(saved.getEmail())
+                .role(saved.getRole())
+                .expiresAt(saved.getExpiresAt())
+                .acceptedAt(saved.getAcceptedAt())
+                .createdAt(saved.getCreatedAt())
+                .build();
+    }
+
+    private TenantSummaryDto toTenantSummaryDto(Tenant tenant) {
+        return TenantSummaryDto.builder()
+                .id(tenant.getId())
+                .name(tenant.getName())
+                .type(tenant.getType())
+                .planId(tenant.getPlanId())
+                .status(tenant.getStatus())
+                .country(tenant.getCountry())
+                .moderationViolationCount(tenant.getModerationViolationCount())
+                .flaggedForReview(tenant.isFlaggedForReview())
+                .concurrencyLimit(tenant.getConcurrencyLimit())
+                .dailyYoutubeUploadsLimit(tenant.getDailyYoutubeUploadsLimit())
+                .createdAt(tenant.getCreatedAt())
+                .updatedAt(tenant.getUpdatedAt())
+                .build();
     }
 
     @Transactional(readOnly = true)

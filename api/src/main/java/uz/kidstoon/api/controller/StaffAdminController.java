@@ -158,7 +158,7 @@ public class StaffAdminController {
 
     @Operation(summary = "List all tenants", description = "Operator directory of all registered tenants")
     @GetMapping("/tenants")
-    public ResponseEntity<List<Tenant>> listTenants() {
+    public ResponseEntity<List<TenantSummaryDto>> listTenants() {
         return ResponseEntity.ok(staffService.listAllTenants());
     }
 
@@ -302,8 +302,8 @@ public class StaffAdminController {
     @GetMapping("/moderation/flagged-tenants")
     @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     @Transactional(readOnly = true)
-    public ResponseEntity<List<Tenant>> listFlaggedTenants() {
-        return ResponseEntity.ok(tenantRepository.findByFlaggedForReviewTrue());
+    public ResponseEntity<List<TenantSummaryDto>> listFlaggedTenants() {
+        return ResponseEntity.ok(staffService.listFlaggedTenants());
     }
 
     @Operation(summary = "Resolve moderation flag for tenant", description = "Resets tenant flagged for review status after operator audit")
@@ -428,19 +428,34 @@ public class StaffAdminController {
 
     @Operation(summary = "List all end-users across all tenants")
     @GetMapping("/tenant-users")
-    public ResponseEntity<List<AppUser>> listTenantUsers() {
-        return ResponseEntity.ok(appUserRepository.findAll());
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<StaffTenantUserDto>> listTenantUsers() {
+        return ResponseEntity.ok(appUserRepository.findAll().stream()
+                .map(this::toStaffTenantUserDto)
+                .toList());
     }
 
     @Operation(summary = "Toggle user active status")
     @PutMapping("/tenant-users/{userId}/toggle-status")
     @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     @Transactional
-    public ResponseEntity<AppUser> toggleUserStatus(@PathVariable UUID userId) {
+    public ResponseEntity<StaffTenantUserDto> toggleUserStatus(@PathVariable UUID userId) {
         AppUser user = appUserRepository.findById(userId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found: " + userId));
         user.setActive(!user.isActive());
-        return ResponseEntity.ok(appUserRepository.save(user));
+        return ResponseEntity.ok(toStaffTenantUserDto(appUserRepository.save(user)));
+    }
+
+    private StaffTenantUserDto toStaffTenantUserDto(AppUser user) {
+        return StaffTenantUserDto.builder()
+                .id(user.getId())
+                .email(user.getEmail())
+                .displayName(user.getDisplayName())
+                .role(user.getRole() != null ? user.getRole().name() : null)
+                .locale(user.getLocale())
+                .active(user.isActive())
+                .createdAt(user.getCreatedAt())
+                .build();
     }
 
     // --- Content Moderation Items ---

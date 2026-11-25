@@ -1,5 +1,6 @@
 package uz.kidstoon.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -38,9 +39,11 @@ public class Invitation extends BaseEntity {
     @Builder.Default
     private TenantRole role = TenantRole.EDITOR;
 
+    @JsonIgnore
     @Column(name = "token_hash", nullable = false, length = 64)
     private String tokenHash;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invited_by")
     private UserAccount invitedBy;

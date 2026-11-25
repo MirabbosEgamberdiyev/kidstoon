@@ -1,5 +1,6 @@
 package uz.kidstoon.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -27,6 +28,7 @@ public class StaffUser extends BaseEntity {
     @Column(name = "email", nullable = false, unique = true)
     private String email;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -37,9 +39,11 @@ public class StaffUser extends BaseEntity {
     @Column(name = "role", nullable = false, length = 32)
     private StaffRole role;
 
+    @JsonIgnore
     @Column(name = "mfa_secret", columnDefinition = "TEXT")
     private String mfaSecret;
 
+    @JsonIgnore
     @Column(name = "pending_mfa_secret", columnDefinition = "TEXT")
     private String pendingMfaSecret;
 
