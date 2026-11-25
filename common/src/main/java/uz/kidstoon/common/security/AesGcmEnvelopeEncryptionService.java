@@ -8,15 +8,15 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Production-ready AES-256-GCM Envelope Encryption Service with key versioning
- * and rotation support for OAuth tokens, API secrets, and sensitive credentials.
+ * Production AES-256-GCM Envelope Encryption Service with key versioning
+ * and rotation support for OAuth tokens, TOTP secrets, and sensitive credentials.
  */
 @Slf4j
 public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionService {
@@ -36,18 +36,33 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
         this("v1", System.getenv("KIDSTOON_MASTER_KEY"));
     }
 
-    public AesGcmEnvelopeEncryptionService(String activeKeyId, String masterKeyBase64) {
-        this.activeKeyId = activeKeyId != null ? activeKeyId : "v1";
-
-        if (masterKeyBase64 != null && !masterKeyBase64.isBlank()) {
-            byte[] keyBytes = Base64.getDecoder().decode(masterKeyBase64.trim());
-            kekStore.put(this.activeKeyId, new SecretKeySpec(keyBytes, KEY_ALGORITHM));
-        } else {
-            // Default 256-bit fallback key for local dev / testing
-            byte[] defaultKey = "KidsToonStudioAES256MasterKey2026Secure!".substring(0, 32).getBytes(StandardCharsets.UTF_8);
-            kekStore.put(this.activeKeyId, new SecretKeySpec(defaultKey, KEY_ALGORITHM));
-            log.info("Initialized EnvelopeEncryptionService with default development KEK ({})", this.activeKeyId);
+    public AesGcmEnvelopeEncryptionService(String activeKeyId, String masterKeyEncoded) {
+        if (activeKeyId == null || activeKeyId.isBlank()) {
+            throw new IllegalArgumentException("Active KEK keyId must not be blank");
         }
+        if (masterKeyEncoded == null || masterKeyEncoded.isBlank()) {
+            throw new IllegalStateException("Envelope encryption master key must not be null or blank");
+        }
+        this.activeKeyId = activeKeyId;
+        byte[] keyBytes = decodeKeyMaterial(masterKeyEncoded.trim());
+        kekStore.put(this.activeKeyId, new SecretKeySpec(keyBytes, KEY_ALGORITHM));
+    }
+
+    private byte[] decodeKeyMaterial(String raw) {
+        byte[] decoded;
+        if (raw.matches("^[0-9a-fA-F]{64}$")) {
+            decoded = HexFormat.of().parseHex(raw);
+        } else {
+            try {
+                decoded = Base64.getDecoder().decode(raw);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException("Master encryption key must be 64-char hex or Base64-encoded 32-byte AES key", e);
+            }
+        }
+        if (decoded.length != 32) {
+            throw new IllegalStateException("Master encryption key must be exactly 256 bits (32 bytes), got " + (decoded.length * 8) + " bits");
+        }
+        return decoded;
     }
 
     public void registerKey(String keyId, SecretKey key) {
@@ -61,12 +76,10 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
         }
 
         try {
-            // 1. Generate ephemeral Data Encryption Key (DEK)
             KeyGenerator keyGen = KeyGenerator.getInstance(KEY_ALGORITHM);
             keyGen.init(DEK_KEY_SIZE_BITS, secureRandom);
             SecretKey dek = keyGen.generateKey();
 
-            // 2. Encrypt plaintext with DEK using AES/GCM
             byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
             secureRandom.nextBytes(iv);
 
@@ -74,7 +87,6 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
             dataCipher.init(Cipher.ENCRYPT_MODE, dek, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
             byte[] ciphertext = dataCipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
 
-            // 3. Encrypt (Wrap) DEK with active Key Encryption Key (KEK) using AES/GCM
             SecretKey kek = kekStore.get(activeKeyId);
             if (kek == null) {
                 throw new IllegalStateException("Active KEK not found: " + activeKeyId);
@@ -87,7 +99,6 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
             kekCipher.init(Cipher.ENCRYPT_MODE, kek, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, kekIv));
             byte[] wrappedDek = kekCipher.doFinal(dek.getEncoded());
 
-            // 4. Assemble envelope: enc:keyId:kekIv:wrappedDek:dataIv:ciphertext
             return String.join(":",
                     ENVELOPE_PREFIX,
                     activeKeyId,
@@ -105,7 +116,6 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
     @Override
     public String decrypt(String envelope) {
         if (envelope == null || !envelope.startsWith(ENVELOPE_PREFIX + ":")) {
-            // Not encrypted or already plaintext
             return envelope;
         }
 
@@ -126,13 +136,11 @@ public class AesGcmEnvelopeEncryptionService implements EnvelopeEncryptionServic
                 throw new IllegalStateException("Matching KEK not found for key version: " + keyId);
             }
 
-            // 1. Unwrap DEK using KEK
             Cipher kekCipher = Cipher.getInstance(CIPHER_ALGORITHM);
             kekCipher.init(Cipher.DECRYPT_MODE, kek, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, kekIv));
             byte[] dekBytes = kekCipher.doFinal(wrappedDek);
             SecretKey dek = new SecretKeySpec(dekBytes, KEY_ALGORITHM);
 
-            // 2. Decrypt ciphertext using DEK
             Cipher dataCipher = Cipher.getInstance(CIPHER_ALGORITHM);
             dataCipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, dataIv));
             byte[] decrypted = dataCipher.doFinal(ciphertext);

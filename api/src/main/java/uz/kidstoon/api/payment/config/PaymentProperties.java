@@ -15,21 +15,21 @@ public class PaymentProperties {
 
     @Data
     public static class PaymeConfig {
-        private String merchantId = "payme_test_merchant_id";
-        private String secretKey = "payme_test_secret_key";
-        private boolean testMode = true;
+        private String merchantId;
+        private String secretKey;
+        private boolean testMode = false;
     }
 
     @Data
     public static class ClickConfig {
-        private String serviceId = "click_test_service_id";
-        private String merchantId = "click_test_merchant_id";
-        private String secretKey = "click_test_secret_key";
+        private String serviceId;
+        private String merchantId;
+        private String secretKey;
     }
 
     @Data
     public static class StripeConfig {
-        private String apiKey = "sk_test_mock";
-        private String webhookSecret = "whsec_mock";
+        private String apiKey;
+        private String webhookSecret;
     }
 }

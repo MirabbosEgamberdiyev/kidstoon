@@ -1,10 +1,7 @@
 package uz.kidstoon.api.service;
 
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +22,9 @@ import uz.kidstoon.domain.repository.MembershipRepository;
 import uz.kidstoon.domain.repository.TenantRepository;
 import uz.kidstoon.domain.repository.UserAccountRepository;
 
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,9 +40,6 @@ public class AuthService {
     private final JwtTokenProvider tokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final TotpService totpService;
-
-    @Value("${kidstoon.jwt.secret:KidsToonStudioSuperSecretKeyForJwtTokenSigningMustBeAtLeast256BitsLong!}")
-    private String jwtSecret;
 
     @Transactional
     public LoginResponse signUp(SignUpRequest request, String ip, String userAgent) {
@@ -305,27 +296,15 @@ public class AuthService {
     }
 
     private String generateMfaToken(UUID userId) {
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        return Jwts.builder()
-                .subject(userId.toString())
-                .claim("type", "MFA_TICKET")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 5 * 60 * 1000))
-                .signWith(key)
-                .compact();
+        return tokenProvider.generateMfaToken(userId, "USER", UUID.randomUUID().toString());
     }
 
     private UUID parseMfaToken(String mfaToken) {
-        try {
-            SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-            var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(mfaToken).getPayload();
-            if (!"MFA_TICKET".equals(claims.get("type"))) {
-                throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid MFA token type");
-            }
-            return UUID.fromString(claims.getSubject());
-        } catch (Exception e) {
-            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid or expired MFA token");
+        var claims = tokenProvider.parseAndVerifyType(mfaToken, JwtTokenProvider.TYP_MFA);
+        if (!"USER".equals(claims.get("realm", String.class))) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid MFA token realm");
         }
+        return UUID.fromString(claims.getSubject());
     }
 
     public static UserDto toUserDto(UserAccount user) {

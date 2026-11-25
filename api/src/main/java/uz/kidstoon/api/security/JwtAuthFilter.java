@@ -41,6 +41,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             if (StringUtils.hasText(token) && tokenProvider.validateToken(token)) {
                 Claims claims = tokenProvider.getClaims(token);
+                String typ = tokenProvider.getTokenType(claims);
+                if (!JwtTokenProvider.TYP_ACCESS.equals(typ) && !JwtTokenProvider.TYP_IMPERSONATION.equals(typ)) {
+                    log.warn("Rejected non-access JWT token type '{}' on {}", typ, request.getRequestURI());
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
                 String email = claims.getSubject();
                 UUID userId = tokenProvider.getUserIdFromToken(token);

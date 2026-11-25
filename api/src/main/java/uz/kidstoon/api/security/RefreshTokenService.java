@@ -2,7 +2,6 @@ package uz.kidstoon.api.security;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.common.error.ErrorCode;
@@ -26,10 +25,8 @@ import java.util.UUID;
 public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
+    private final JwtProperties jwtProperties;
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    @Value("${kidstoon.jwt.refresh-validity-days:30}")
-    private long refreshValidityDays;
 
     @Transactional
     public String createRefreshToken(UserAccount user, Tenant tenant, String ip, String userAgent) {
@@ -42,7 +39,7 @@ public class RefreshTokenService {
                 .tenant(tenant)
                 .tokenHash(tokenHash)
                 .jti(jti)
-                .expiresAt(Instant.now().plus(refreshValidityDays, ChronoUnit.DAYS))
+                .expiresAt(Instant.now().plus(jwtProperties.jwtRefreshExpirationDays(), ChronoUnit.DAYS))
                 .revoked(false)
                 .ip(ip)
                 .userAgent(userAgent)
@@ -104,7 +101,7 @@ public class RefreshTokenService {
                 .tenant(token.getTenant())
                 .tokenHash(newTokenHash)
                 .jti(newJti)
-                .expiresAt(Instant.now().plus(refreshValidityDays, ChronoUnit.DAYS))
+                .expiresAt(Instant.now().plus(jwtProperties.jwtRefreshExpirationDays(), ChronoUnit.DAYS))
                 .revoked(false)
                 .ip(ip)
                 .userAgent(userAgent)

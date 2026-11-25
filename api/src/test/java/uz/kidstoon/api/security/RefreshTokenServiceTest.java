@@ -35,8 +35,13 @@ class RefreshTokenServiceTest {
     @BeforeEach
     void setUp() {
         repository = Mockito.mock(RefreshTokenRepository.class);
-        service = new RefreshTokenService(repository);
-        ReflectionTestUtils.setField(service, "refreshValidityDays", 30L);
+        JwtProperties jwtProps = new JwtProperties(
+                "TestOnlySigningSecretKeyAtLeast32BytesLongForUnitTesting2026!",
+                15, 30, 8,
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "v1", "", false
+        );
+        service = new RefreshTokenService(repository, jwtProps);
     }
 
     @Test

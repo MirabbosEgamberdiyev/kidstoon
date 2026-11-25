@@ -1,10 +1,7 @@
 package uz.kidstoon.api.service;
 
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,10 +16,7 @@ import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.entity.*;
 import uz.kidstoon.domain.repository.*;
 
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -41,9 +35,6 @@ public class StaffService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final TotpService totpService;
-
-    @Value("${kidstoon.jwt.secret:KidsToonStudioSuperSecretKeyForJwtTokenSigningMustBeAtLeast256BitsLong!}")
-    private String jwtSecret;
 
     @Transactional
     public StaffLoginResponse login(StaffLoginRequest request) {
@@ -266,21 +257,8 @@ public class StaffService {
         log.info("Staff {} ({}) impersonated tenant {} with reason: {}",
                 staff.getEmail(), staff.getRole(), target.getId(), request.getReason());
 
-        // 2. Return read-only impersonation token (VIEWER role)
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        return Jwts.builder()
-                .subject(staff.getEmail())
-                .claim("userId", staff.getId().toString())
-                .claim("displayName", "Support Impersonation: " + staff.getDisplayName())
-                .claim("tenantId", target.getId().toString())
-                .claim("tenantRole", TenantRole.VIEWER.name())
-                .claim("isStaff", true)
-                .claim("staffRole", staff.getRole().name())
-                .claim("impersonating", true)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 60 * 60 * 1000)) // 1 hour max
-                .signWith(key)
-                .compact();
+        // 2. Return read-only impersonation token (VIEWER role, short-lived)
+        return tokenProvider.generateImpersonationToken(staff, target.getId(), request.getReason().trim());
     }
 
     @Transactional(readOnly = true)
@@ -331,26 +309,14 @@ public class StaffService {
     }
 
     private String generateStaffMfaToken(UUID staffId) {
-        SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-        return Jwts.builder()
-                .subject(staffId.toString())
-                .claim("type", "STAFF_MFA_TICKET")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 5 * 60 * 1000))
-                .signWith(key)
-                .compact();
+        return tokenProvider.generateMfaToken(staffId, "STAFF", UUID.randomUUID().toString());
     }
 
     private UUID parseStaffMfaToken(String mfaToken) {
-        try {
-            SecretKey key = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-            var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(mfaToken).getPayload();
-            if (!"STAFF_MFA_TICKET".equals(claims.get("type"))) {
-                throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid staff MFA ticket type");
-            }
-            return UUID.fromString(claims.getSubject());
-        } catch (Exception e) {
-            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid or expired staff MFA token");
+        var claims = tokenProvider.parseAndVerifyType(mfaToken, JwtTokenProvider.TYP_MFA);
+        if (!"STAFF".equals(claims.get("realm", String.class))) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid staff MFA ticket realm");
         }
+        return UUID.fromString(claims.getSubject());
     }
 }

@@ -76,10 +76,13 @@ public class ClickShopService {
 
         // 1. Verify MD5 Signature
         String secretKey = paymentProperties.getClick().getSecretKey();
+        if (secretKey == null || secretKey.isBlank() || signString == null || signString.isBlank()) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_SIGN_CHECK_FAILED, "SIGN CHECK FAILED");
+        }
         String expectedHash = md5(clickTransId + serviceId + secretKey + merchantTransId + amountStr + actionStr + signTime);
 
-        if (!expectedHash.equalsIgnoreCase(signString)) {
-            log.warn("Click Prepare signature check failed: expected={}, received={}", expectedHash, signString);
+        if (!MessageDigest.isEqual(expectedHash.toLowerCase().getBytes(StandardCharsets.UTF_8), signString.toLowerCase().getBytes(StandardCharsets.UTF_8))) {
+            log.warn("Click Prepare signature check failed: transId={}", clickTransId);
             return createResponse(clickTransId, merchantTransId, null, ERROR_SIGN_CHECK_FAILED, "SIGN CHECK FAILED");
         }
 
@@ -142,10 +145,13 @@ public class ClickShopService {
 
         // 1. Verify MD5 Signature
         String secretKey = paymentProperties.getClick().getSecretKey();
+        if (secretKey == null || secretKey.isBlank() || signString == null || signString.isBlank()) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_SIGN_CHECK_FAILED, "SIGN CHECK FAILED");
+        }
         String expectedHash = md5(clickTransId + serviceId + secretKey + merchantTransId + merchantPrepareId + amountStr + actionStr + signTime);
 
-        if (!expectedHash.equalsIgnoreCase(signString)) {
-            log.warn("Click Complete signature check failed: expected={}, received={}", expectedHash, signString);
+        if (!MessageDigest.isEqual(expectedHash.toLowerCase().getBytes(StandardCharsets.UTF_8), signString.toLowerCase().getBytes(StandardCharsets.UTF_8))) {
+            log.warn("Click Complete signature check failed: transId={}", clickTransId);
             return createResponse(clickTransId, merchantTransId, null, ERROR_SIGN_CHECK_FAILED, "SIGN CHECK FAILED");
         }
 

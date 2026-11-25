@@ -14,7 +14,7 @@ public class StorageProperties {
     private String endpoint = "http://localhost:9000";
     private String region = "us-east-1";
     private String bucket = "kidstoon-assets";
-    private String accessKey = "minioadmin";
-    private String secretKey = "minioadmin_secret";
+    private String accessKey;
+    private String secretKey;
     private int intermediateRetentionDays = 7;
 }

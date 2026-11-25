@@ -91,6 +91,33 @@ public class SecurityConfig {
     }
 
     @Bean
+    public uz.kidstoon.common.security.EnvelopeEncryptionService envelopeEncryptionService(
+            uz.kidstoon.api.security.JwtProperties jwtProperties
+    ) {
+        var service = new uz.kidstoon.common.security.AesGcmEnvelopeEncryptionService(
+                jwtProperties.tokenEncryptionKeyId(),
+                jwtProperties.tokenEncryptionKey()
+        );
+        if (jwtProperties.previousTokenEncryptionKeys() != null && !jwtProperties.previousTokenEncryptionKeys().isBlank()) {
+            for (String pair : jwtProperties.previousTokenEncryptionKeys().split(",")) {
+                String[] parts = pair.split(":");
+                if (parts.length == 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
+                    byte[] rawKey = decodeHexOrBase64(parts[1].trim());
+                    service.registerKey(parts[0].trim(), new javax.crypto.spec.SecretKeySpec(rawKey, "AES"));
+                }
+            }
+        }
+        return service;
+    }
+
+    private byte[] decodeHexOrBase64(String key) {
+        if (key.matches("^[0-9a-fA-F]{64}$")) {
+            return java.util.HexFormat.of().parseHex(key);
+        }
+        return java.util.Base64.getDecoder().decode(key);
+    }
+
+    @Bean
     public PasswordEncoder passwordEncoder() {
         return Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     }

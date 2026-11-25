@@ -2,7 +2,7 @@ spring:
   application:
     name: kidstoon-studio
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
+    active: ${SPRING_PROFILES_ACTIVE}
 
   # ----------------------------------------------------------------------------
   # Database & JPA
@@ -192,6 +192,29 @@ kidstoon:
     jwt-secret: ${JWT_SECRET:}
     jwt-access-expiration-minutes: ${JWT_ACCESS_EXPIRATION_MINUTES:15}
     jwt-refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:7}
+    staff-session-absolute-hours: ${STAFF_SESSION_ABSOLUTE_HOURS:8}
     token-encryption-key: ${TOKEN_ENCRYPTION_KEY:}
     token-encryption-key-id: ${TOKEN_ENCRYPTION_KEY_ID:primary-key-v1}
     previous-token-encryption-keys: ${TOKEN_ENCRYPTION_PREVIOUS_KEYS:}
+    cookie-secure: ${COOKIE_SECURE:true}
+
+  # Payment Gateways (No default secrets — must be provided via environment)
+  payment:
+    payme:
+      merchant-id: ${PAYME_MERCHANT_ID:}
+      secret-key: ${PAYME_SECRET_KEY:}
+      test-mode: ${PAYME_TEST_MODE:false}
+    click:
+      service-id: ${CLICK_SERVICE_ID:}
+      merchant-id: ${CLICK_MERCHANT_ID:}
+      secret-key: ${CLICK_SECRET_KEY:}
+    stripe:
+      api-key: ${STRIPE_API_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
+  # Telegram Notifications & Webhook Secret
+  telegram:
+    enabled: ${TELEGRAM_ENABLED:false}
+    bot-username: ${TELEGRAM_BOT_USERNAME:KidsToonStudioBot}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}

@@ -44,7 +44,7 @@ public class TokenVaultService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public TokenVaultService(
-            @Value("${kidstoon.security.token-encryption-key:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}") String hexKey,
+            @Value("${kidstoon.security.token-encryption-key:}") String hexKey,
             @Value("${kidstoon.security.token-encryption-key-id:primary-key-v1}") String keyId,
             @Value("${kidstoon.security.previous-token-encryption-keys:}") String previousKeysConfig
     ) {

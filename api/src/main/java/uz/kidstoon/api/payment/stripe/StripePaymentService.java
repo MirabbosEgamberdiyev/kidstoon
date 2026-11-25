@@ -37,7 +37,7 @@ public class StripePaymentService {
      * Verifies Stripe webhook HMAC-SHA256 signature against header.
      */
     public boolean verifySignature(String payload, String sigHeader, String secret) {
-        if (sigHeader == null || secret == null || payload == null) {
+        if (sigHeader == null || secret == null || secret.isBlank() || payload == null) {
             return false;
         }
 

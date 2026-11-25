@@ -68,9 +68,16 @@ public class PaymeMerchantService {
                 return false;
             }
 
+            String login = values[0];
             String password = values[1];
             String expectedSecret = paymentProperties.getPayme().getSecretKey();
-            return expectedSecret != null && expectedSecret.equals(password);
+            if (expectedSecret == null || expectedSecret.isBlank() || !"Paycom".equals(login)) {
+                return false;
+            }
+            return java.security.MessageDigest.isEqual(
+                    expectedSecret.getBytes(StandardCharsets.UTF_8),
+                    password.getBytes(StandardCharsets.UTF_8)
+            );
         } catch (Exception e) {
             log.error("Failed to decode Payme auth header", e);
             return false;

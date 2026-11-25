@@ -20,3 +20,7 @@ kidstoon:
     jwt-secret: ${JWT_SECRET:local_dev_jwt_secret_signing_key_kidstoon_min_32_characters_long!}
     token-encryption-key: ${TOKEN_ENCRYPTION_KEY:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
     token-encryption-key-id: ${TOKEN_ENCRYPTION_KEY_ID:local-dev-key-v1}
+    cookie-secure: false
+
+  telegram:
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:local-dev-telegram-webhook-secret-token}

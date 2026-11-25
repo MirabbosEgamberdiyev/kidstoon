@@ -30,7 +30,7 @@ public class TelegramNotificationService {
     @Value("${kidstoon.telegram.bot-username:KidsToonStudioBot}")
     private String botUsername;
 
-    @Value("${kidstoon.telegram.bot-token:mock-bot-token}")
+    @Value("${kidstoon.telegram.bot-token:}")
     private String botToken;
 
     @Value("${kidstoon.telegram.enabled:false}")
