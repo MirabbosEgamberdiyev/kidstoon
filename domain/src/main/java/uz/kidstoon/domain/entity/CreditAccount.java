@@ -8,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,7 +29,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Entity
 @Table(name = "credit_account")
-public class CreditAccount {
+public class CreditAccount implements Persistable<UUID> {
 
     @Id
     @Column(name = "tenant_id")
@@ -65,4 +67,16 @@ public class CreditAccount {
     @Column(name = "version", nullable = false)
     @Builder.Default
     private Long version = 0L;
+
+    @Override
+    @Transient
+    public UUID getId() {
+        return tenantId;
+    }
+
+    @Override
+    @Transient
+    public boolean isNew() {
+        return createdAt == null;
+    }
 }

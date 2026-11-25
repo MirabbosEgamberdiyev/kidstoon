@@ -50,7 +50,7 @@ import java.util.UUID;
 @Tag(name = "Staff Billing Management", description = "Backoffice staff operations for payments, credit adjustments, refunds, and revenue reporting")
 @RestController
 @RequestMapping("/api/v1/staff/billing")
-@PreAuthorize("hasRole('STAFF')")
+@PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_FINANCE')")
 @RequiredArgsConstructor
 public class StaffBillingController {
 
@@ -78,6 +78,7 @@ public class StaffBillingController {
 
     @Operation(summary = "Perform audited manual credit adjustment for a tenant")
     @PostMapping("/adjust-credits")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     @Transactional
     public ResponseEntity<PaymentOrderDto> adjustCredits(
             @Valid @RequestBody StaffCreditAdjustmentRequest request,
@@ -141,6 +142,7 @@ public class StaffBillingController {
 
     @Operation(summary = "Perform audited refund of a payment order")
     @PostMapping("/refund/{paymentId}")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     @Transactional
     public ResponseEntity<PaymentOrderDto> refundPayment(
             @PathVariable UUID paymentId,
@@ -188,6 +190,7 @@ public class StaffBillingController {
 
     @Operation(summary = "Evict active plans cache")
     @PostMapping("/plans/cache/evict")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     @org.springframework.cache.annotation.CacheEvict(value = uz.kidstoon.api.config.CacheConfig.CACHE_PLANS, allEntries = true)
     public ResponseEntity<Void> evictPlanCache() {
         log.info("Staff evicted active plans cache");
@@ -223,13 +226,13 @@ public class StaffBillingController {
     }
 
     private StaffUser resolveStaffUser(UserPrincipal principal) {
-        if (principal != null && principal.getId() != null) {
-            return staffUserRepository.findById(principal.getId())
-                    .orElseGet(() -> staffUserRepository.findAll().stream().findFirst()
-                            .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Staff user not found")));
-        }
-        return staffUserRepository.findAll().stream().findFirst()
-                .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Staff user not found"));
+        UUID staffId = (principal != null && principal.getId() != null)
+                ? principal.getId()
+                : uz.kidstoon.common.tenant.TenantContextHolder.getContext()
+                        .map(uz.kidstoon.common.tenant.TenantContext::getStaffId)
+                        .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Authenticated staff context required"));
+        return staffUserRepository.findById(staffId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Staff user not found: " + staffId));
     }
 
     private PaymentOrderDto toPaymentOrderDto(PaymentOrder order) {

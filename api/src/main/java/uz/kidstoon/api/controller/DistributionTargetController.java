@@ -37,6 +37,7 @@ public class DistributionTargetController {
 
     @Operation(summary = "Get distribution targets with optional job or channel filter")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<TargetDetailResponse>> listTargets(
             @RequestParam(required = false) UUID jobId,
@@ -57,6 +58,7 @@ public class DistributionTargetController {
 
     @Operation(summary = "Get distribution target by ID")
     @GetMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<TargetDetailResponse> getTargetById(@PathVariable UUID id) {
         DistributionTarget target = targetRepository.findById(id)
@@ -66,6 +68,7 @@ public class DistributionTargetController {
 
     @Operation(summary = "Trigger immediate publishing for a target")
     @PostMapping("/{id}/publish-now")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<TargetDetailResponse> publishNow(@PathVariable UUID id) {
         DistributionTarget target = targetRepository.findById(id)
@@ -97,6 +100,7 @@ public class DistributionTargetController {
 
     @Operation(summary = "Reschedule publishing time for a target")
     @PostMapping("/{id}/reschedule")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<TargetDetailResponse> rescheduleTarget(
             @PathVariable UUID id,

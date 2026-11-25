@@ -170,6 +170,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Suspend tenant account", description = "Audited suspension of tenant workspace")
     @PostMapping("/tenants/{tenantId}/suspend")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_SUPPORT')")
     public ResponseEntity<Map<String, String>> suspendTenant(
             @PathVariable UUID tenantId,
             @Valid @RequestBody StaffTenantActionRequest request,
@@ -182,6 +183,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Unsuspend tenant account", description = "Audited reactivation of tenant workspace")
     @PostMapping("/tenants/{tenantId}/unsuspend")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_SUPPORT')")
     public ResponseEntity<Map<String, String>> unsuspendTenant(
             @PathVariable UUID tenantId,
             @Valid @RequestBody StaffTenantActionRequest request,
@@ -194,6 +196,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Change tenant plan", description = "Audited modification of tenant quota tier")
     @PutMapping("/tenants/{tenantId}/plan")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_FINANCE')")
     public ResponseEntity<Map<String, String>> changeTenantPlan(
             @PathVariable UUID tenantId,
             @Valid @RequestBody StaffChangePlanRequest request,
@@ -206,6 +209,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Impersonate tenant for support (Read-Only)", description = "Generates audited read-only session for troubleshooting")
     @PostMapping("/impersonate")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_SUPPORT')")
     public ResponseEntity<Map<String, String>> impersonateTenant(
             @Valid @RequestBody StaffImpersonateRequest request,
             HttpServletRequest servletRequest
@@ -239,6 +243,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Cancel a job", description = "Audited operator cancellation of running or queued job")
     @PostMapping("/jobs/{jobId}/cancel")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_SUPPORT')")
     public ResponseEntity<Map<String, String>> cancelJob(
             @PathVariable UUID jobId,
             @Valid @RequestBody StaffTenantActionRequest request,
@@ -258,6 +263,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Retry failed stage run from DLQ", description = "Manually re-enqueues a failed pipeline stage with incremented attempt")
     @PostMapping("/pipeline/retry-stage/{stageRunId}")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_SUPPORT')")
     @Transactional
     public ResponseEntity<Map<String, Object>> retryStage(@PathVariable UUID stageRunId) {
         JobStageRun run = stageRunRepository.findById(stageRunId)
@@ -294,6 +300,7 @@ public class StaffAdminController {
 
     @Operation(summary = "List tenants flagged for moderation review", description = "Tenants with >= 3 safety violations requiring staff review")
     @GetMapping("/moderation/flagged-tenants")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     @Transactional(readOnly = true)
     public ResponseEntity<List<Tenant>> listFlaggedTenants() {
         return ResponseEntity.ok(tenantRepository.findByFlaggedForReviewTrue());
@@ -301,6 +308,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Resolve moderation flag for tenant", description = "Resets tenant flagged for review status after operator audit")
     @PostMapping("/moderation/resolve-tenant/{tenantId}")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     @Transactional
     public ResponseEntity<Map<String, Object>> resolveTenantFlag(@PathVariable UUID tenantId) {
         Tenant tenant = tenantRepository.findById(tenantId)
@@ -333,6 +341,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Toggle provider failover")
     @PostMapping("/providers/failover")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, String>> toggleFailover(@RequestBody Map<String, String> request) {
         String provider = request.getOrDefault("provider", "image");
         log.info("Staff toggled failover for provider {}", provider);
@@ -367,6 +376,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Update feature flag")
     @PutMapping("/feature-flags/{key}")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, Boolean>> updateFeatureFlag(@PathVariable String key, @RequestBody Map<String, Boolean> body) {
         Boolean value = body.getOrDefault("enabled", false);
         FEATURE_FLAGS.put(key, value);
@@ -383,6 +393,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Create system announcement")
     @PostMapping("/announcements")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, Object>> createAnnouncement(@RequestBody Map<String, Object> body) {
         Map<String, Object> ann = new HashMap<>(body);
         ann.put("id", "ann-" + UUID.randomUUID().toString().substring(0, 8));
@@ -394,6 +405,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Delete system announcement")
     @DeleteMapping("/announcements/{id}")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, String>> deleteAnnouncement(@PathVariable String id) {
         ANNOUNCEMENTS.removeIf(a -> id.equals(a.get("id")));
         return ResponseEntity.ok(Map.of("message", "Announcement deleted"));
@@ -403,6 +415,7 @@ public class StaffAdminController {
 
     @Operation(summary = "List staff audit logs")
     @GetMapping("/audit-logs")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Page<StaffAuditLog>> getAuditLogs(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
@@ -421,6 +434,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Toggle user active status")
     @PutMapping("/tenant-users/{userId}/toggle-status")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     @Transactional
     public ResponseEntity<AppUser> toggleUserStatus(@PathVariable UUID userId) {
         AppUser user = appUserRepository.findById(userId)
@@ -433,12 +447,14 @@ public class StaffAdminController {
 
     @Operation(summary = "Get flagged moderation items")
     @GetMapping("/moderation/queue")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     public ResponseEntity<List<Map<String, Object>>> getModerationQueue() {
         return ResponseEntity.ok(MODERATION_ITEMS);
     }
 
     @Operation(summary = "Resolve moderation item")
     @PostMapping("/moderation/queue/{id}/resolve")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     public ResponseEntity<Map<String, Object>> resolveModerationItem(
             @PathVariable String id,
             @RequestBody Map<String, String> body
@@ -476,6 +492,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Create promo code")
     @PostMapping("/promo-codes")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, Object>> createPromoCode(@RequestBody Map<String, Object> body) {
         Map<String, Object> promo = new HashMap<>(body);
         promo.put("id", "promo-" + UUID.randomUUID().toString().substring(0, 8));
@@ -495,6 +512,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Update content page")
     @PutMapping("/content-pages/{id}")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, Object>> updateContentPage(@PathVariable String id, @RequestBody Map<String, Object> body) {
         for (Map<String, Object> page : CONTENT_PAGES) {
             if (id.equals(page.get("id"))) {
@@ -517,6 +535,7 @@ public class StaffAdminController {
 
     @Operation(summary = "Update system settings")
     @PutMapping("/system-settings")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<Map<String, Object>> updateSystemSettings(@RequestBody Map<String, Object> body) {
         SYSTEM_SETTINGS.putAll(body);
         return ResponseEntity.ok(SYSTEM_SETTINGS);

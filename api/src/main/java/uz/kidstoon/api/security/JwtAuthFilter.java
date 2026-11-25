@@ -50,34 +50,67 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 }
 
                 String email = claims.getSubject();
+                String displayName = claims.get("displayName", String.class);
                 UUID userId = tokenProvider.getUserIdFromToken(token);
                 boolean isStaff = tokenProvider.isStaffFromToken(token);
 
                 List<SimpleGrantedAuthority> authorities = new ArrayList<>();
 
-                if (isStaff) {
+                if (JwtTokenProvider.TYP_IMPERSONATION.equals(typ)) {
+                    UUID targetTenantId = tokenProvider.getTenantIdFromToken(token);
+                    String staffIdStr = claims.get("staffId", String.class);
+                    UUID staffId = staffIdStr != null ? UUID.fromString(staffIdStr) : userId;
+                    StaffRole staffRole = tokenProvider.getStaffRoleFromToken(token);
+                    String auditReason = claims.get("auditReason", String.class);
+
+                    if (targetTenantId == null || staffId == null) {
+                        log.warn("Rejected malformed impersonation token missing tenantId or staffId");
+                        SecurityContextHolder.clearContext();
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+
+                    // Impersonation strictly forces read-only ROLE_TENANT_VIEWER and never grants STAFF authority
+                    authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
+                    authorities.add(new SimpleGrantedAuthority("ROLE_TENANT_VIEWER"));
+                    authorities.add(new SimpleGrantedAuthority("ROLE_IMPERSONATION"));
+
+                    TenantContext impCtx = TenantContext.builder()
+                            .tenantId(targetTenantId)
+                            .userId(staffId)
+                            .tenantRole(TenantRole.VIEWER)
+                            .isStaff(false)
+                            .impersonating(true)
+                            .staffId(staffId)
+                            .staffRole(staffRole)
+                            .auditReason(auditReason)
+                            .build();
+                    TenantContextHolder.setContext(impCtx);
+
+                    UserPrincipal principal = UserPrincipal.forImpersonationJwt(
+                            staffId, email, displayName, targetTenantId, staffRole, authorities
+                    );
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(principal, null, authorities);
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+
+                } else if (isStaff) {
                     StaffRole staffRole = tokenProvider.getStaffRoleFromToken(token);
                     authorities.add(new SimpleGrantedAuthority("ROLE_STAFF"));
                     if (staffRole != null) {
                         authorities.add(new SimpleGrantedAuthority("ROLE_STAFF_" + staffRole.name()));
                     }
 
-                    // Check for staff impersonation header
-                    String targetTenantHeader = request.getHeader("X-Tenant-Id");
-                    String auditReason = request.getHeader("X-Audit-Reason");
-                    UUID impersonatedTenantId = null;
-                    if (StringUtils.hasText(targetTenantHeader)) {
-                        try {
-                            impersonatedTenantId = UUID.fromString(targetTenantHeader);
-                        } catch (IllegalArgumentException ignored) {
-                        }
-                    }
-
-                    TenantContext staffCtx = TenantContext.staff(userId, staffRole, impersonatedTenantId, auditReason);
+                    // Normal staff tokens MUST NOT honor X-Tenant-Id / X-Audit-Reason header spoofing
+                    TenantContext staffCtx = TenantContext.staff(userId, staffRole, null, null);
                     TenantContextHolder.setContext(staffCtx);
 
+                    UserPrincipal principal = UserPrincipal.forStaffJwt(
+                            userId, email, displayName, staffRole, authorities
+                    );
                     UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(email, null, authorities);
+                            new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
 
@@ -93,8 +126,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     TenantContext userCtx = TenantContext.of(tenantId, userId, tenantRole);
                     TenantContextHolder.setContext(userCtx);
 
+                    UserPrincipal principal = UserPrincipal.forTenantJwt(
+                            userId, email, displayName, tenantId, tenantRole, authorities
+                    );
                     UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(email, null, authorities);
+                            new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }

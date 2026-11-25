@@ -7,9 +7,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import uz.kidstoon.api.dto.AuthDtos.*;
+import uz.kidstoon.api.security.AuthExpressions;
 import uz.kidstoon.api.service.AuthService;
 import uz.kidstoon.common.tenant.TenantContext;
 import uz.kidstoon.common.tenant.TenantContextHolder;
@@ -52,6 +54,7 @@ public class AuthController {
 
     @Operation(summary = "Generate 2FA Setup Keys", description = "Generates new TOTP Base32 secret, QR code URI, and 10 recovery codes")
     @PostMapping("/mfa/setup")
+    @PreAuthorize(AuthExpressions.USER_SELF)
     public ResponseEntity<MfaSetupResponse> setupMfa() {
         UUID userId = TenantContextHolder.getContext().map(TenantContext::getUserId)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user required"));
@@ -60,6 +63,7 @@ public class AuthController {
 
     @Operation(summary = "Enable 2FA for Account", description = "Validates code and locks 2FA activation on account")
     @PostMapping("/mfa/enable")
+    @PreAuthorize(AuthExpressions.USER_SELF)
     public ResponseEntity<Map<String, String>> enableMfa(@Valid @RequestBody MfaEnableRequest request) {
         UUID userId = TenantContextHolder.getContext().map(TenantContext::getUserId)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user required"));
@@ -86,6 +90,7 @@ public class AuthController {
 
     @Operation(summary = "Logout all sessions everywhere", description = "Revokes all refresh tokens across all devices")
     @PostMapping("/logout-all")
+    @PreAuthorize(AuthExpressions.USER_SELF)
     public ResponseEntity<Map<String, String>> logoutAll() {
         UUID userId = TenantContextHolder.getContext().map(TenantContext::getUserId)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user required"));
@@ -95,6 +100,7 @@ public class AuthController {
 
     @Operation(summary = "Get Current User Profile & Tenants", description = "Returns profile and list of accessible tenant memberships")
     @GetMapping("/me")
+    @PreAuthorize(AuthExpressions.USER_SELF)
     public ResponseEntity<LoginResponse> getCurrentUser() {
         TenantContext ctx = TenantContextHolder.getContext()
                 .orElseThrow(() -> new IllegalStateException("Authenticated context required"));

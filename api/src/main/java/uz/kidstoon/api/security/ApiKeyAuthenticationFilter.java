@@ -45,12 +45,28 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
                 authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
                 if (key.getScopes() != null) {
                     for (String scope : key.getScopes().split(",")) {
-                        authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope.trim()));
+                        String trimmed = scope.trim();
+                        if (trimmed.isEmpty()) {
+                            continue;
+                        }
+                        authorities.add(new SimpleGrantedAuthority("SCOPE_" + trimmed));
+                        String upper = trimmed.toUpperCase(java.util.Locale.ROOT);
+                        if ("READ".equals(upper) || upper.endsWith(":READ")) {
+                            authorities.add(new SimpleGrantedAuthority("SCOPE_READ"));
+                        } else if ("WRITE".equals(upper) || upper.endsWith(":WRITE")) {
+                            authorities.add(new SimpleGrantedAuthority("SCOPE_WRITE"));
+                        }
                     }
                 }
 
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                UserPrincipal principal = UserPrincipal.forApiKey(
+                        key.getId(),
                         "api-key:" + key.getKeyPrefix(),
+                        key.getTenant().getId(),
+                        authorities
+                );
+                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                        principal,
                         null,
                         authorities
                 );

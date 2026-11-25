@@ -34,6 +34,7 @@ public class SeriesController {
 
     @Operation(summary = "Get all cartoon series")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<SeriesResponse>> listSeries() {
         List<Series> seriesList = seriesRepository.findAll();
@@ -43,6 +44,7 @@ public class SeriesController {
 
     @Operation(summary = "Get cartoon series by ID")
     @GetMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<SeriesResponse> getSeriesById(@PathVariable UUID id) {
         Series series = seriesRepository.findById(id)
@@ -52,6 +54,7 @@ public class SeriesController {
 
     @Operation(summary = "Create a new cartoon series")
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<SeriesResponse> createSeries(@Valid @RequestBody CreateSeriesRequest request) {
         StylePreset style = null;
@@ -72,6 +75,7 @@ public class SeriesController {
 
     @Operation(summary = "Update an existing cartoon series")
     @PutMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<SeriesResponse> updateSeries(@PathVariable UUID id, @Valid @RequestBody CreateSeriesRequest request) {
         Series series = seriesRepository.findById(id)
@@ -93,6 +97,7 @@ public class SeriesController {
 
     @Operation(summary = "Delete a cartoon series")
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deleteSeries(@PathVariable UUID id) {
         if (!seriesRepository.existsById(id)) {

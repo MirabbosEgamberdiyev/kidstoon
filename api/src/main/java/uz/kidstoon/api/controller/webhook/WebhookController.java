@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,8 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.CreateWebhookRequest;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.WebhookDeliveryResponse;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.WebhookResponse;
+import uz.kidstoon.api.security.AuthExpressions;
 import uz.kidstoon.api.security.UserPrincipal;
 import uz.kidstoon.api.webhook.WebhookService;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.tenant.TenantContextHolder;
 
 import java.util.List;
@@ -33,12 +37,14 @@ public class WebhookController {
     private final WebhookService webhookService;
 
     @GetMapping
+    @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<List<WebhookResponse>> listWebhooks(@AuthenticationPrincipal UserPrincipal principal) {
         UUID tenantId = getTenantId(principal);
         return ResponseEntity.ok(webhookService.listSubscriptions(tenantId));
     }
 
     @PostMapping
+    @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<WebhookResponse> createWebhook(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestBody CreateWebhookRequest request
@@ -49,6 +55,7 @@ public class WebhookController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<Void> deleteWebhook(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
@@ -59,6 +66,7 @@ public class WebhookController {
     }
 
     @PostMapping("/{id}/test")
+    @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<Void> testWebhook(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
@@ -69,6 +77,7 @@ public class WebhookController {
     }
 
     @GetMapping("/{id}/deliveries")
+    @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<Page<WebhookDeliveryResponse>> getDeliveries(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "0") int page,
@@ -78,8 +87,10 @@ public class WebhookController {
     }
 
     private UUID getTenantId(UserPrincipal principal) {
-        return principal != null && principal.getTenantId() != null
-                ? principal.getTenantId()
-                : TenantContextHolder.getTenantId().orElse(null);
+        if (principal != null && principal.getTenantId() != null) {
+            return principal.getTenantId();
+        }
+        return TenantContextHolder.getTenantId()
+                .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required"));
     }
 }

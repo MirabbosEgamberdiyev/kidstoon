@@ -405,6 +405,10 @@ public class StaffService {
         StaffUser staff = staffUserRepository.findById(staffId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Staff user not found"));
 
+        if (staff.getRole() != StaffRole.SUPERADMIN && staff.getRole() != StaffRole.SUPPORT) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Only SUPERADMIN or SUPPORT staff may impersonate tenants");
+        }
+
         Tenant target = tenantRepository.findById(request.getTargetTenantId())
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Target tenant not found"));
 

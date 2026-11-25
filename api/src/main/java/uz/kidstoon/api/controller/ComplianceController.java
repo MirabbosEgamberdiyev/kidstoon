@@ -69,6 +69,7 @@ public class ComplianceController {
      * Returns an export of all personal and operational data associated with the user.
      */
     @GetMapping("/export")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     @Transactional(readOnly = true)
     public ResponseEntity<DataSubjectExportResponse> exportUserData() {
         TenantContext ctx = TenantContextHolder.getContext().orElse(null);
@@ -183,6 +184,7 @@ public class ComplianceController {
      * and records immutable compliance audit record.
      */
     @DeleteMapping("/account")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_OWNER_SELF)
     @Transactional
     public ResponseEntity<AccountDeletionResponse> deleteAccount(@Valid @RequestBody AccountDeletionRequest request) {
         TenantContext ctx = TenantContextHolder.getContext().orElse(null);

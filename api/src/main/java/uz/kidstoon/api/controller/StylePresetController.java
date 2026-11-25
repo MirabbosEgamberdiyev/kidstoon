@@ -29,6 +29,7 @@ public class StylePresetController {
 
     @Operation(summary = "Get all visual style presets")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<StylePresetResponse>> listPresets() {
         List<StylePreset> presets = stylePresetRepository.findAll();
@@ -38,6 +39,7 @@ public class StylePresetController {
 
     @Operation(summary = "Get style preset by ID")
     @GetMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<StylePresetResponse> getPresetById(@PathVariable UUID id) {
         StylePreset preset = stylePresetRepository.findById(id)
@@ -47,6 +49,7 @@ public class StylePresetController {
 
     @Operation(summary = "Create a new style preset")
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<StylePresetResponse> createPreset(@Valid @RequestBody CreateStylePresetRequest request) {
         StylePreset preset = StylePreset.builder()
@@ -63,6 +66,7 @@ public class StylePresetController {
 
     @Operation(summary = "Update an existing style preset")
     @PutMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<StylePresetResponse> updatePreset(@PathVariable UUID id, @Valid @RequestBody CreateStylePresetRequest request) {
         StylePreset preset = stylePresetRepository.findById(id)
@@ -83,6 +87,7 @@ public class StylePresetController {
 
     @Operation(summary = "Delete a style preset")
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deletePreset(@PathVariable UUID id) {
         if (!stylePresetRepository.existsById(id)) {

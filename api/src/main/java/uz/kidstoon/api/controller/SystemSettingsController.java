@@ -49,6 +49,7 @@ public class SystemSettingsController {
 
     @Operation(summary = "Get current system configuration settings")
     @GetMapping
+    @PreAuthorize("hasRole('STAFF')")
     public ResponseEntity<SystemSettingsResponse> getSettings() {
         return ResponseEntity.ok(SystemSettingsResponse.builder()
                 .shortsMaxSeconds(shortsMaxSeconds)
@@ -65,7 +66,7 @@ public class SystemSettingsController {
 
     @Operation(summary = "Update dynamic system configuration settings")
     @PutMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<SystemSettingsResponse> updateSettings(@RequestBody UpdateSystemSettingsRequest request) {
         if (request.getShortsMaxSeconds() != null) {
             this.shortsMaxSeconds = request.getShortsMaxSeconds();

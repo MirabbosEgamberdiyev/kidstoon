@@ -38,6 +38,7 @@ public class CartoonCharacterController {
 
     @Operation(summary = "Get all cartoon characters, optionally filtered by series")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<CharacterResponse>> listCharacters(@RequestParam(required = false) UUID seriesId) {
         List<CartoonCharacter> characters = (seriesId != null)
@@ -50,6 +51,7 @@ public class CartoonCharacterController {
 
     @Operation(summary = "Get character by ID")
     @GetMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<CharacterResponse> getCharacterById(@PathVariable UUID id) {
         CartoonCharacter character = characterRepository.findById(id)
@@ -59,6 +61,7 @@ public class CartoonCharacterController {
 
     @Operation(summary = "Create a new cartoon character for a series")
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<CharacterResponse> createCharacter(@Valid @RequestBody CreateCharacterRequest request) {
         Series series = seriesRepository.findById(request.getSeriesId())
@@ -83,6 +86,7 @@ public class CartoonCharacterController {
 
     @Operation(summary = "Update an existing cartoon character")
     @PutMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<CharacterResponse> updateCharacter(@PathVariable UUID id, @Valid @RequestBody CreateCharacterRequest request) {
         CartoonCharacter character = characterRepository.findById(id)
@@ -110,6 +114,7 @@ public class CartoonCharacterController {
 
     @Operation(summary = "Delete a cartoon character")
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deleteCharacter(@PathVariable UUID id) {
         if (!characterRepository.existsById(id)) {

@@ -91,6 +91,7 @@ public class BillingController {
 
     @Operation(summary = "Get current tenant's credit account balance and lifetime statistics")
     @GetMapping("/balance")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<CreditBalanceResponse> getBalance(
             @AuthenticationPrincipal UserPrincipal principal
     ) {
@@ -108,6 +109,7 @@ public class BillingController {
 
     @Operation(summary = "Get paginated credit transaction history (append-only ledger)")
     @GetMapping("/ledger")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<Page<CreditLedgerResponse>> getLedger(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -158,6 +160,7 @@ public class BillingController {
 
     @Operation(summary = "Redeem promo code for free credits")
     @PostMapping("/promo/redeem")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<RedeemPromoResponse> redeemPromo(
             @Valid @RequestBody RedeemPromoRequest request,
             @AuthenticationPrincipal UserPrincipal principal,
@@ -187,6 +190,7 @@ public class BillingController {
 
     @Operation(summary = "Initiate checkout order and receive redirect URL for Payme, Click, or Stripe")
     @PostMapping("/checkout")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<CheckoutResponse> createCheckout(
             @Valid @RequestBody CheckoutRequest request,
             @AuthenticationPrincipal UserPrincipal principal
@@ -248,6 +252,7 @@ public class BillingController {
 
     @Operation(summary = "Get paginated list of tax-compliant invoices for current tenant")
     @GetMapping("/invoices")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<Page<InvoiceResponse>> listInvoices(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -274,6 +279,7 @@ public class BillingController {
 
     @Operation(summary = "View printable HTML representation of an invoice")
     @GetMapping(value = "/invoices/{id}/html", produces = "text/html;charset=UTF-8")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<String> getInvoiceHtml(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
@@ -311,7 +317,7 @@ public class BillingController {
             return principal.getTenantId();
         }
         return TenantContextHolder.getTenantId()
-                .orElse(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+                .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required"));
     }
 
     private PlanResponse toPlanResponse(Plan plan) {

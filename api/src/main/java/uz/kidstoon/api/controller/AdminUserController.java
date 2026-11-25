@@ -35,7 +35,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/users")
 @org.springframework.context.annotation.Profile("!render")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('STAFF_SUPERADMIN')")
 public class AdminUserController {
 
     private final AppUserRepository userRepository;

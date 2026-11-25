@@ -44,6 +44,7 @@ public class StaffTakedownController {
     private final StaffService staffService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR', 'STAFF_SUPPORT')")
     public ResponseEntity<Map<String, Object>> listTakedowns(
             @RequestParam(required = false, defaultValue = "ALL") String status,
             @RequestParam(required = false, defaultValue = "0") int page,
@@ -63,6 +64,7 @@ public class StaffTakedownController {
     }
 
     @PostMapping("/{id}/action")
+    @PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_MODERATOR')")
     @Transactional
     public ResponseEntity<Map<String, Object>> reviewTakedown(
             @PathVariable UUID id,

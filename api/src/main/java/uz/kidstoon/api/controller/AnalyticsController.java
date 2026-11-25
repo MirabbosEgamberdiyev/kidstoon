@@ -40,6 +40,7 @@ public class AnalyticsController {
 
     @Operation(summary = "Get daily performance analytics for a channel over date range")
     @GetMapping("/channel/{channelId}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<ChannelAnalyticsResponse> getChannelAnalytics(
             @PathVariable UUID channelId,
@@ -91,6 +92,7 @@ public class AnalyticsController {
 
     @Operation(summary = "Manually trigger analytics sync from YouTube API for a channel")
     @PostMapping("/channel/{channelId}/sync")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     public ResponseEntity<Void> syncChannelAnalytics(
             @PathVariable UUID channelId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,

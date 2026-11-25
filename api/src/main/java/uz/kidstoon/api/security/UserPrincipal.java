@@ -29,9 +29,77 @@ public class UserPrincipal implements UserDetails {
     private final UUID tenantId;
     private final TenantRole tenantRole;
     private final boolean isStaff;
+    private final boolean impersonating;
     private final StaffRole staffRole;
     private final Collection<? extends GrantedAuthority> authorities;
     private final AppUser user;
+
+    public UserPrincipal(
+            UUID id,
+            String email,
+            String displayName,
+            UUID tenantId,
+            TenantRole tenantRole,
+            boolean isStaff,
+            boolean impersonating,
+            StaffRole staffRole,
+            Collection<? extends GrantedAuthority> authorities
+    ) {
+        this.id = id;
+        this.email = email;
+        this.passwordHash = "";
+        this.displayName = displayName;
+        this.active = true;
+        this.locked = false;
+        this.tenantId = tenantId;
+        this.tenantRole = tenantRole;
+        this.isStaff = isStaff;
+        this.impersonating = impersonating;
+        this.staffRole = staffRole;
+        this.authorities = authorities;
+        this.user = null;
+    }
+
+    public static UserPrincipal forTenantJwt(
+            UUID userId,
+            String email,
+            String displayName,
+            UUID tenantId,
+            TenantRole tenantRole,
+            Collection<? extends GrantedAuthority> authorities
+    ) {
+        return new UserPrincipal(userId, email, displayName, tenantId, tenantRole, false, false, null, authorities);
+    }
+
+    public static UserPrincipal forImpersonationJwt(
+            UUID staffId,
+            String email,
+            String displayName,
+            UUID targetTenantId,
+            StaffRole staffRole,
+            Collection<? extends GrantedAuthority> authorities
+    ) {
+        return new UserPrincipal(staffId, email, displayName, targetTenantId, TenantRole.VIEWER, false, true, staffRole, authorities);
+    }
+
+    public static UserPrincipal forStaffJwt(
+            UUID staffId,
+            String email,
+            String displayName,
+            StaffRole staffRole,
+            Collection<? extends GrantedAuthority> authorities
+    ) {
+        return new UserPrincipal(staffId, email, displayName, null, null, true, false, staffRole, authorities);
+    }
+
+    public static UserPrincipal forApiKey(
+            UUID keyId,
+            String keyLabel,
+            UUID tenantId,
+            Collection<? extends GrantedAuthority> authorities
+    ) {
+        return new UserPrincipal(keyId, keyLabel, keyLabel, tenantId, null, false, false, null, authorities);
+    }
 
     // 1. From Multi-Tenant UserAccount
     public UserPrincipal(UserAccount user, UUID tenantId, TenantRole tenantRole) {
@@ -44,6 +112,7 @@ public class UserPrincipal implements UserDetails {
         this.tenantId = tenantId;
         this.tenantRole = tenantRole;
         this.isStaff = false;
+        this.impersonating = false;
         this.staffRole = null;
         this.user = null;
 
@@ -66,6 +135,7 @@ public class UserPrincipal implements UserDetails {
         this.tenantId = null;
         this.tenantRole = null;
         this.isStaff = true;
+        this.impersonating = false;
         this.staffRole = staff.getRole();
         this.user = null;
 
@@ -83,9 +153,10 @@ public class UserPrincipal implements UserDetails {
         this.displayName = user.getDisplayName();
         this.active = user.isActive();
         this.locked = false;
-        this.tenantId = UUID.fromString("00000000-0000-0000-0000-000000000001");
-        this.tenantRole = TenantRole.OWNER;
+        this.tenantId = null;
+        this.tenantRole = TenantRole.VIEWER;
         this.isStaff = false;
+        this.impersonating = false;
         this.staffRole = null;
         this.user = user;
 

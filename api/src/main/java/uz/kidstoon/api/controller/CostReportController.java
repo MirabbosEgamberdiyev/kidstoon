@@ -30,7 +30,7 @@ import java.util.*;
 @RequestMapping("/api/v1/cost-reports")
 @Profile("!render")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('STAFF_SUPERADMIN', 'STAFF_FINANCE')")
 public class CostReportController {
 
     private final ApiCostLedgerRepository costLedgerRepository;

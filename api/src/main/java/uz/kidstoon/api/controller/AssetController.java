@@ -26,6 +26,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/assets")
 @org.springframework.context.annotation.Profile("!render")
+@org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
 @RequiredArgsConstructor
 public class AssetController {
 

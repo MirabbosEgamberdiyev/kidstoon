@@ -50,6 +50,7 @@ public class NotificationController {
     private final TelegramNotificationService telegramService;
 
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<NotificationListResponse> listNotifications(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "0") int page,
@@ -89,6 +90,7 @@ public class NotificationController {
     }
 
     @PostMapping("/{id}/read")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<Void> markAsRead(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
@@ -102,6 +104,7 @@ public class NotificationController {
     }
 
     @PostMapping("/read-all")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<Void> markAllAsRead(@AuthenticationPrincipal UserPrincipal principal) {
         UUID tenantId = getTenantId(principal);
         UUID userId = principal != null ? principal.getId() : null;
@@ -111,6 +114,7 @@ public class NotificationController {
     }
 
     @GetMapping("/preferences")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<List<NotificationPreferenceDto>> getPreferences(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal == null || principal.getId() == null) {
             return ResponseEntity.ok(List.of());
@@ -128,6 +132,7 @@ public class NotificationController {
     }
 
     @PutMapping("/preferences")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<Void> updatePreferences(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestBody UpdateNotificationPreferencesRequest request
@@ -161,6 +166,7 @@ public class NotificationController {
     }
 
     @PostMapping("/telegram/token")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<TelegramPairingResponse> getTelegramPairingToken(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal == null || principal.getId() == null) {
             throw new KidsToonException(ErrorCode.UNAUTHORIZED, "User must be authenticated");
@@ -169,6 +175,7 @@ public class NotificationController {
     }
 
     @DeleteMapping("/telegram")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.USER_SELF)
     public ResponseEntity<Void> unlinkTelegram(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal == null || principal.getId() == null) {
             throw new KidsToonException(ErrorCode.UNAUTHORIZED, "User must be authenticated");

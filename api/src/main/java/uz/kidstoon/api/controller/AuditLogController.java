@@ -22,7 +22,7 @@ import uz.kidstoon.domain.repository.AuditLogRepository;
 @RequestMapping("/api/v1/audit-logs")
 @org.springframework.context.annotation.Profile("!render")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('STAFF_SUPERADMIN')")
 public class AuditLogController {
 
     private final AuditLogRepository auditLogRepository;

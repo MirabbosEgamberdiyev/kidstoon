@@ -60,6 +60,7 @@ public class YouTubeController {
 
     @Operation(summary = "Initiate Google OAuth 2.0 PKCE flow for channel connection")
     @GetMapping("/oauth/initiate")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<OAuthInitiateResponse> initiateOAuth() {
         String codeVerifier = oAuthService.generateCodeVerifier();
         String codeChallenge = oAuthService.generateCodeChallenge(codeVerifier);
@@ -93,6 +94,7 @@ public class YouTubeController {
 
     @Operation(summary = "List all connected Google/YouTube accounts")
     @GetMapping("/accounts")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<YouTubeAccountResponse>> listAccounts() {
         List<YouTubeAccountResponse> accounts = accountRepository.findAll().stream()
@@ -103,6 +105,7 @@ public class YouTubeController {
 
     @Operation(summary = "Disconnect and revoke a Google/YouTube account")
     @DeleteMapping("/accounts/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_ADMIN)
     @Transactional
     public ResponseEntity<Void> disconnectAccount(@PathVariable UUID id) {
         YouTubeAccount account = accountRepository.findById(id)
@@ -114,6 +117,7 @@ public class YouTubeController {
 
     @Operation(summary = "List all managed YouTube channels across accounts")
     @GetMapping("/channels")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<YouTubeChannelResponse>> listChannels() {
         List<YouTubeChannelResponse> channels = channelRepository.findAll().stream()
@@ -124,6 +128,7 @@ public class YouTubeController {
 
     @Operation(summary = "Update default channel settings and publishing presets")
     @PutMapping("/channels/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<YouTubeChannelResponse> updateChannel(
             @PathVariable UUID id,
@@ -144,6 +149,7 @@ public class YouTubeController {
 
     @Operation(summary = "Get comments awaiting moderation for a channel")
     @GetMapping("/channels/{id}/comments")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<Page<CommentResponse>> getComments(
             @PathVariable UUID id,
@@ -158,6 +164,7 @@ public class YouTubeController {
 
     @Operation(summary = "Moderate a comment (publish, reject, held)")
     @PostMapping("/comments/{id}/moderate")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     public ResponseEntity<Void> moderateComment(
             @PathVariable UUID id,
             @Valid @RequestBody CommentModerationRequest request
@@ -168,6 +175,7 @@ public class YouTubeController {
 
     @Operation(summary = "Post a public reply to a comment thread")
     @PostMapping("/comments/{id}/reply")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     public ResponseEntity<Void> replyToComment(
             @PathVariable UUID id,
             @Valid @RequestBody CommentReplyRequest request

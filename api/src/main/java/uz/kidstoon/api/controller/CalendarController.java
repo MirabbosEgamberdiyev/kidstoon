@@ -37,6 +37,7 @@ public class CalendarController {
 
     @Operation(summary = "Get calendar schedule overview for date range")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<List<DistributionTargetResponse>> getCalendarOverview(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant start,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant end
@@ -54,6 +55,7 @@ public class CalendarController {
 
     @Operation(summary = "Configure a recurring publish slot for a channel")
     @PostMapping("/slots")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     public ResponseEntity<PublishSlotResponse> createSlot(@Valid @RequestBody PublishSlotRequest request) {
         PublishSlot slot = calendarService.createSlot(
                 request.getChannelId(),
@@ -66,6 +68,7 @@ public class CalendarController {
 
     @Operation(summary = "Get configured publish slots for a channel")
     @GetMapping("/slots/{channelId}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<List<PublishSlotResponse>> getChannelSlots(@PathVariable UUID channelId) {
         List<PublishSlotResponse> slots = calendarService.getChannelSlots(channelId).stream()
                 .map(this::toSlotResponse)
@@ -75,6 +78,7 @@ public class CalendarController {
 
     @Operation(summary = "Reschedule a distribution target to a new publish timestamp")
     @PostMapping("/targets/{targetId}/reschedule")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     public ResponseEntity<DistributionTargetResponse> rescheduleTarget(
             @PathVariable UUID targetId,
             @Valid @RequestBody RescheduleRequest request

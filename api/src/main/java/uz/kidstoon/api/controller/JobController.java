@@ -111,6 +111,7 @@ public class JobController {
 
     @Operation(summary = "Create and trigger new video generation job")
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> createJob(
             @Valid @RequestBody CreateJobRequest request,
@@ -140,11 +141,10 @@ public class JobController {
         UUID tenantId = (principal != null && principal.getTenantId() != null)
                 ? principal.getTenantId()
                 : uz.kidstoon.common.tenant.TenantContextHolder.getTenantId()
-                        .orElse(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+                        .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required"));
 
         uz.kidstoon.domain.entity.Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseGet(() -> tenantRepository.findAll().stream().findFirst()
-                        .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Tenant not found: " + tenantId)));
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Tenant not found: " + tenantId));
 
         // 1. Content Safety Pre-check on User Topic
         ModerationResult modResult = safetyGuard.checkContent(request.getTopic());
@@ -251,6 +251,7 @@ public class JobController {
 
     @Operation(summary = "Get paginated list of jobs with optional status filter")
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<Page<VideoJobResponse>> listJobs(
             @RequestParam(required = false) JobStatus status,
@@ -267,6 +268,7 @@ public class JobController {
 
     @Operation(summary = "Get detailed information about a job including stages, assets, and distribution targets")
     @GetMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<JobDetailResponse> getJobDetails(@PathVariable UUID id) {
         VideoJob job = videoJobRepository.findById(id)
@@ -300,6 +302,7 @@ public class JobController {
 
     @Operation(summary = "Approve a job awaiting review to start distribution")
     @PostMapping("/{id}/approve")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> approveJob(
             @PathVariable UUID id,
@@ -350,6 +353,7 @@ public class JobController {
 
     @Operation(summary = "Cancel an in-progress or pending job")
     @PostMapping("/{id}/cancel")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> cancelJob(@PathVariable UUID id) {
         VideoJob job = videoJobRepository.findById(id)
@@ -368,6 +372,7 @@ public class JobController {
 
     @Operation(summary = "Retry a failed job from the failed stage")
     @PostMapping("/{id}/retry")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> retryJob(@PathVariable UUID id) {
         VideoJob job = videoJobRepository.findById(id)
@@ -412,6 +417,7 @@ public class JobController {
 
     @Operation(summary = "Edit script scenes and narration before rendering")
     @PutMapping("/{id}/script")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<JobDetailResponse> updateScript(
             @PathVariable UUID id,
@@ -447,6 +453,7 @@ public class JobController {
 
     @Operation(summary = "Approve script to advance to asset generation stages")
     @PostMapping("/{id}/script/approve")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> approveScript(@PathVariable UUID id) {
         VideoJob job = videoJobRepository.findById(id)
@@ -477,6 +484,7 @@ public class JobController {
 
     @Operation(summary = "Granularly regenerate a single scene without restarting full pipeline")
     @PostMapping("/{id}/scenes/{sceneIndex}/regenerate")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<JobDtos.RegenerateSceneResponse> regenerateScene(
             @PathVariable UUID id,
@@ -544,6 +552,7 @@ public class JobController {
 
     @Operation(summary = "Generate a short-lived signed ticket for establishing an SSE connection")
     @PostMapping("/{id}/events/ticket")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<Map<String, Object>> issueSseTicket(
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
@@ -619,6 +628,7 @@ public class JobController {
     }
 
     @GetMapping("/{id}/download")
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     public ResponseEntity<JobDtos.DownloadVideoResponse> getDownloadUrl(
             @PathVariable UUID id,
             @RequestParam(required = false) String format,

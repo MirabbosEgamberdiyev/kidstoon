@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,7 +17,10 @@ import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.ApiKeyCreatedResponse;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.ApiKeyResponse;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.CreateApiKeyRequest;
 import uz.kidstoon.api.security.ApiKeyService;
+import uz.kidstoon.api.security.AuthExpressions;
 import uz.kidstoon.api.security.UserPrincipal;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.tenant.TenantContextHolder;
 
 import java.util.List;
@@ -25,6 +29,7 @@ import java.util.UUID;
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/api-keys")
+@PreAuthorize(AuthExpressions.TENANT_ADMIN)
 @RequiredArgsConstructor
 public class ApiKeyController {
 
@@ -57,8 +62,10 @@ public class ApiKeyController {
     }
 
     private UUID getTenantId(UserPrincipal principal) {
-        return principal != null && principal.getTenantId() != null
-                ? principal.getTenantId()
-                : TenantContextHolder.getTenantId().orElse(null);
+        if (principal != null && principal.getTenantId() != null) {
+            return principal.getTenantId();
+        }
+        return TenantContextHolder.getTenantId()
+                .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required"));
     }
 }

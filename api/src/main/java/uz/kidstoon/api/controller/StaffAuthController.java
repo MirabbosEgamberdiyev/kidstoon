@@ -77,21 +77,21 @@ public class StaffAuthController {
 
     @Operation(summary = "List all staff operators", description = "Returns all backoffice staff users")
     @GetMapping("/users")
-    @PreAuthorize("hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<List<StaffUserDto>> listStaffUsers() {
         return ResponseEntity.ok(staffService.listAllStaffUsers());
     }
 
     @Operation(summary = "Create/Invite a new staff operator", description = "Creates a new staff operator with role")
     @PostMapping("/users")
-    @PreAuthorize("hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<StaffUserDto> createStaffUser(@Valid @RequestBody CreateStaffUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(staffService.createStaffUser(request));
     }
 
     @Operation(summary = "Update staff role", description = "Updates role for a staff user")
     @PutMapping("/users/{staffId}/role")
-    @PreAuthorize("hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<StaffUserDto> updateStaffRole(
             @PathVariable UUID staffId,
             @Valid @RequestBody UpdateStaffRoleRequest request
@@ -101,7 +101,7 @@ public class StaffAuthController {
 
     @Operation(summary = "Update staff status", description = "Suspends or activates staff user")
     @PutMapping("/users/{staffId}/status")
-    @PreAuthorize("hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
     public ResponseEntity<StaffUserDto> updateStaffStatus(
             @PathVariable UUID staffId,
             @Valid @RequestBody UpdateStaffStatusRequest request
