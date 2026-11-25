@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–5) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–6) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -135,10 +135,10 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-9 ✅ | [Tuzatildi — Stage 5] `ResilientProviderSupport` + `ProviderCostTracker` har bir provayder chaqiruvida `TenantContextHolder` va `MDC.jobId` orqali `tenantId`/`jobId` ni bog'laydi; `validateBudget(null)` fail-closed (`ACCESS_DENIED`) | `ResilientProviderSupport.java`, `ProviderCostTracker.java` |
 | P1-10 ✅ | Controllerlar JPA entity qaytaradi (`TenantController`, `StaffAdminController` DTO'ga o'tkazildi, secretlarga `@JsonIgnore` qo'yildi) | `TenantController.java`, `StaffAdminController.java` |
 | P1-11 ✅ | [Tuzatildi — Stage 4] Parallel `CHARACTERS`/`MUSIC` join (`V14` `characters_completed`, `music_completed` + `findByIdWithLock` + `completeParallelBranch`) har ikki tugash tartibida xatosiz ishlaydi | `JobStateMachine.java`, `CharacterStageWorker.java`, `MusicStageWorker.java`, `V14` |
-| P1-12 ❌ | FFmpeg timeout hech qachon ishlamaydi — stdout EOF gacha o'qiladi, keyin `waitFor` | `render/.../ffmpeg/ProcessExecutor.java:31-38` |
+| P1-12 ✅ | [Tuzatildi — Stage 6] `ProcessExecutor` chiqishni temp log faylga yo'naltiradi va timeoutda `descendants().destroyForcibly()` bajaradi; `FFprobeVerifier` >= 95% davomiylikni tekshiradi (`RenderStageWorker` to'liq `durationSec` uzatadi); sahna tartibi + yetishmayotgan klipda fail-closed, `-nostats -loglevel error`, temp katalog tozalash va graceful shutdown qo'shildi | `ProcessExecutor.java`, `FFprobeVerifier.java`, `RenderStageWorker.java` |
 | P1-13 ✅ | [Tuzatildi — Stage 4] Barcha workerlarda `JobStageRun` idempotency (`findFirstByJobIdAndStageAndInputHashAndStatus`), `V14` `uk_asset_active_slot` unikal indeksi va DB commit → `basicAck` tartibi joriy qilindi | `Character/Music/Image/Clip/RenderStageWorker`, `V14` |
 | P1-14 ✅ | [Tuzatildi — Stage 4] Yagona `JobFailureService.failAndRefund` barcha stage workerlar, `StuckJobWatchdog` va `DistributionWorker` da kreditlarni idempotent qaytaradi va xabarnoma yozadi | `JobFailureService.java`, `StageExecutionCoordinator.java`, `StuckJobWatchdog.java` |
-| P1-15 ❌ | Har qanday vaqtinchalik xato (timeout/5xx) YouTube hisobini NEEDS_RECONNECT qiladi; `invalid_grant` farqlanmaydi | `GoogleOAuthService.java:218-222` |
+| P1-15 ✅ | [Tuzatildi — Stage 6] `GoogleOAuthService` faqat HTTP 400 `invalid_grant`/`invalid_client` da `NEEDS_RECONNECT` belgilaydi (5xx/tarmoq xatosida saqlanmaydi); access token xotirada keshlanadi (`60s` zaxira bilan); `ResumableUploader` chunklarni fayldan stream qiladi, 308 body'ni chiqarib yuboradi, xatoda kvotani qaytaradi (`QuotaManager` `ON CONFLICT DO NOTHING` bilan), `ScheduledPublishJob` `PT10M` lock va atomik claim ishlatadi | `GoogleOAuthService.java`, `ResumableUploader.java`, `QuotaManager.java`, `ScheduledPublishJob.java` |
 | P1-16 ✅ | YouTube hisobi upsert `(tenant_id, google_subject)` bo'yicha tenantga bog'landi (`V13`, `GoogleOAuthService`) | `GoogleOAuthService.java`, `V13` |
 | P1-17 ✅ | Presigned URL va S3 kalit tekshiruvi barcha obyektlarda `tenants/{tenantId}/...` prefiksini majburiy qildi (15m TTL) | `TenantStorageKeyResolver.java` |
 | P1-18 ✅ | [Tuzatildi — Stage 5] `WebClientConfig` connect (5s), response/read/write (60s) timeout va 16 MB codec limiti bilan sozlandi; barcha `.block(Duration)` cheklangan va `ProviderHttpSupport` 429 (`Retry-After`) + 5xx retry qo'llaydi | `WebClientConfig.java`, `ProviderHttpSupport.java` |
@@ -159,12 +159,12 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 ## 4. O'rta va Kichik Muammolar (P2 / P3)
 
 ### P2
-- **Uzun DB tranzaksiyalari:** `@Transactional` 15 daqiqalik FFmpeg, S3 transfer va YouTube upload'ni o'raydi → Hikari (20) tugaydi. Tranzaksiyani faqat holat o'zgarishlariga qisqartirish.
-- **Xotira:** `S3StorageServiceImpl.java:46,61` va `ResumableUploader.java:96` butun faylni heap'ga yuklaydi (2GB cheklov). `RequestBody.fromFile` + TransferManager multipart.
-- **Resurs sizishi:** `S3StorageServiceImpl.java:130,177` `ResponseInputStream` yopilmaydi; `ResumableUploader.java:114,217` deprecated `exchange()`, 308 body'lari iste'mol qilinmaydi.
-- **Kvota:** `ResumableUploader.java:75` 1600 birlik band qiladi, xatoda qaytarmaydi → fantom kvota kunni tugatadi.
-- **Render:** sahna tartibi `ORDER BY`siz (`RenderStageWorker.java:116`); rasm yo'q bo'lsa sahna jimgina tashlanadi (`:128-142`).
-- **Scheduler:** `spring.task.scheduling.pool.size` o'rnatilmagan → 1 thread; TokenHealthJob OutboxRelayJob'ni bloklaydi. `ScheduledPublishJob.java:35` `lockAtMostFor=PT50S` YouTube chaqiruvlari uchun juda qisqa → ikki marta nashr xavfi.
+- **Uzun DB tranzaksiyalari:** ⏳ (`DistributionWorker` va `RenderStageWorker` da tashqi IO/FFmpeg `TransactionTemplate` tashqarisiga chiqarilgan — Stage 4/6; qolgan AI workerlar bilan mutanosib).
+- **Xotira:** ✅ [Tuzatildi — Stage 6] `S3StorageServiceImpl.uploadFile` stream SHA-256 + `RequestBody.fromFile` ishlatadi; `ResumableUploader` videoni temp faylga tushirib `FileChannel` orqali 8MB chunklarda yuboradi.
+- **Resurs sizishi:** ✅ [Tuzatildi — Stage 6] `S3StorageServiceImpl.download`/`downloadBytes` `ResponseInputStream` ni `try-with-resources` da yopadi; `ResumableUploader` injeksiya qilingan `WebClient` va `exchangeToMono`/`releaseBody` + `.block(Duration)` ishlatadi.
+- **Kvota:** ✅ [Tuzatildi — Stage 6] `ResumableUploader` upload yakunlanmasidan xato yuz bersa `quotaManager.releaseQuota` orqali 1600 birlikni qaytaradi.
+- **Render:** ✅ [Tuzatildi — Stage 6] `RenderStageWorker` sahnalarni `sceneIndex` bo'yicha tartiblaydi, klip/rasm yetishmasa fail-closed to'xtaydi va startda eski `kidstoon_render_*` kataloglarni tozalaydi.
+- **Scheduler:** ✅ [Tuzatildi — Stage 6] `ScheduledPublishJob` `lockAtMostFor=PT10M` va atomik `claimTargetStatus` bilan himoyalandi (`Scheduler` pool sozlamasi avvalroq qo'shilgan).
 - **Token vault:** `TokenVaultService.java:47` hardcode default kalit; bo'sh kalit → har bootda tasodifiy kalit; noma'lum `keyId` primary'ga jimgina fallback; AAD yo'q.
 - **Rate limiting:** `RateLimitingFilter` JWT filtridan oldin ishlaydi (faqat IP bo'yicha); `X-Forwarded-For` soxtalashtiriladi; map'lar cheksiz o'sadi; `/auth/signup`, `/auth/mfa/verify`, `/staff/auth/*` qamrab olinmagan. Redis ulanmagan → per-pod.
 - **Migratsiyalar:** immutability triggerlari tenant/job o'chirishni bloklaydi (`ON DELETE SET NULL` = UPDATE → trigger raise; V5:131, V9:31) → GDPR purge yiqiladi. Audit hash zanjiri saqlanmaydigan `Instant.now()` ni o'z ichiga oladi → tekshirib bo'lmaydi.
@@ -178,10 +178,10 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 
 ### P3
 - Argon2 `defaultsForSpringSecurity_v5_8` (m=16MiB) — OWASP bo'yicha m≥19MiB tavsiya.
-- Gemini API kaliti query parametrida (`GeminiLlmProvider.java:172`); refresh token revoke URL'ida → loglarga tushadi.
-- ASS subtitrlarda `{`, `}`, `\` escape qilinmaydi (`SubtitleGenerator.java:386-394`).
-- `QuotaManager` birinchi-insert poygasi; `QuotaResetJob` `10_000` ni hardcode qiladi.
-- Presigned URL keshi cheksiz `ConcurrentHashMap`; S3 `deletePrefix` 1000 obyektdan keyin paginatsiya qilmaydi.
+- Gemini API kaliti header'ga (`x-goog-api-key`) o'tkazildi ✅ [Stage 5]; refresh token revoke endi `?token=` emas, POST `application/x-www-form-urlencoded` body'da yuboriladi ✅ [Stage 6].
+- ✅ [Stage 6] ASS subtitrlarda `\`, `{`, `}` va qator uzilishlari `SubtitleGenerator.escapeAssText` orqali escape qilindi.
+- ⏳ `QuotaManager` birinchi-insert poygasi `ON CONFLICT DO NOTHING` bilan tuzatildi ✅ [Stage 6]; `QuotaResetJob` `10_000` ni hardcode qiladi ❌.
+- ✅ [Stage 6] `S3StorageServiceImpl` presigned URL keshi LRU `1000` yozuv bilan cheklandi; `deletePrefix` va `cleanupIntermediates` `continuationToken` orqali paginatsiya qiladi va 1000 tadan paketlab o'chiradi.
 - `Dockerfile.mc` checksum'siz `mc` yuklaydi; imijlar va Actions SHA bo'yicha emas, tag bo'yicha pin qilingan; render imiji JRE o'rniga JDK.
 - `.env.example` prod'ga ko'chirib qo'yish mumkin bo'lgan qiymatlar bilan; `listen [::]:80` IPv6 o'chirilgan hostlarda yiqiladi.
 
