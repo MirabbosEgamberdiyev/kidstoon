@@ -12,6 +12,7 @@ import uz.kidstoon.api.dto.AdministrationAndContentDtos.CharacterResponse;
 import uz.kidstoon.api.dto.AdministrationAndContentDtos.CreateCharacterRequest;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.Asset;
 import uz.kidstoon.domain.entity.CartoonCharacter;
 import uz.kidstoon.domain.entity.Series;
@@ -41,9 +42,10 @@ public class CartoonCharacterController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<CharacterResponse>> listCharacters(@RequestParam(required = false) UUID seriesId) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         List<CartoonCharacter> characters = (seriesId != null)
-                ? characterRepository.findBySeriesId(seriesId)
-                : characterRepository.findAll();
+                ? characterRepository.findByTenantIdAndSeriesId(tenantId, seriesId)
+                : characterRepository.findByTenantId(tenantId);
 
         List<CharacterResponse> responses = characters.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(responses);
@@ -54,7 +56,8 @@ public class CartoonCharacterController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<CharacterResponse> getCharacterById(@PathVariable UUID id) {
-        CartoonCharacter character = characterRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        CartoonCharacter character = characterRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id));
         return ResponseEntity.ok(toResponse(character));
     }
@@ -64,15 +67,18 @@ public class CartoonCharacterController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<CharacterResponse> createCharacter(@Valid @RequestBody CreateCharacterRequest request) {
-        Series series = seriesRepository.findById(request.getSeriesId())
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        Series series = seriesRepository.findByIdAndTenantId(request.getSeriesId(), tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + request.getSeriesId()));
 
         Asset referenceAsset = null;
         if (request.getReferenceAssetId() != null) {
-            referenceAsset = assetRepository.findById(request.getReferenceAssetId()).orElse(null);
+            referenceAsset = assetRepository.findByIdAndTenantId(request.getReferenceAssetId(), tenantId)
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Reference asset not found: " + request.getReferenceAssetId()));
         }
 
         CartoonCharacter character = CartoonCharacter.builder()
+                .tenant(series.getTenant())
                 .series(series)
                 .name(request.getName())
                 .visualDescriptionEn(request.getVisualDescriptionEn())
@@ -89,11 +95,12 @@ public class CartoonCharacterController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<CharacterResponse> updateCharacter(@PathVariable UUID id, @Valid @RequestBody CreateCharacterRequest request) {
-        CartoonCharacter character = characterRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        CartoonCharacter character = characterRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id));
 
         if (!character.getSeries().getId().equals(request.getSeriesId())) {
-            Series newSeries = seriesRepository.findById(request.getSeriesId())
+            Series newSeries = seriesRepository.findByIdAndTenantId(request.getSeriesId(), tenantId)
                     .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + request.getSeriesId()));
             character.setSeries(newSeries);
         }
@@ -104,7 +111,8 @@ public class CartoonCharacterController {
             character.setSeed(request.getSeed());
         }
         if (request.getReferenceAssetId() != null) {
-            Asset referenceAsset = assetRepository.findById(request.getReferenceAssetId()).orElse(null);
+            Asset referenceAsset = assetRepository.findByIdAndTenantId(request.getReferenceAssetId(), tenantId)
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Reference asset not found: " + request.getReferenceAssetId()));
             character.setReferenceAsset(referenceAsset);
         }
 
@@ -117,10 +125,10 @@ public class CartoonCharacterController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deleteCharacter(@PathVariable UUID id) {
-        if (!characterRepository.existsById(id)) {
-            throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id);
-        }
-        characterRepository.deleteById(id);
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        CartoonCharacter character = characterRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id));
+        characterRepository.delete(character);
         return ResponseEntity.noContent().build();
     }
 

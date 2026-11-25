@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import uz.kidstoon.api.dto.JobDtos.AssetResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.Asset;
 import uz.kidstoon.domain.repository.AssetRepository;
 import uz.kidstoon.storage.service.StorageService;
@@ -37,7 +38,8 @@ public class AssetController {
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public ResponseEntity<AssetResponse> getAsset(@PathVariable UUID id) {
-        Asset asset = assetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        Asset asset = assetRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Asset not found: " + id));
 
         return ResponseEntity.ok(toAssetResponse(asset));
@@ -47,7 +49,8 @@ public class AssetController {
     @GetMapping("/job/{jobId}")
     @Transactional(readOnly = true)
     public ResponseEntity<List<AssetResponse>> getJobAssets(@PathVariable UUID jobId) {
-        List<AssetResponse> assets = assetRepository.findByJobId(jobId).stream()
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        List<AssetResponse> assets = assetRepository.findByJobIdAndTenantId(jobId, tenantId).stream()
                 .map(this::toAssetResponse)
                 .toList();
 

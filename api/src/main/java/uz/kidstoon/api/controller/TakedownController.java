@@ -60,11 +60,9 @@ public class TakedownController {
         VideoJob matchedJob = null;
 
         if (extractedYtId != null) {
-            List<DistributionTarget> targets = targetRepository.findAll().stream()
-                    .filter(t -> extractedYtId.equalsIgnoreCase(t.getYoutubeVideoId()))
-                    .toList();
-            if (!targets.isEmpty()) {
-                matchedTarget = targets.get(0);
+            Optional<DistributionTarget> targetOpt = targetRepository.findFirstByYoutubeVideoIdIgnoreCase(extractedYtId);
+            if (targetOpt.isPresent()) {
+                matchedTarget = targetOpt.get();
                 matchedJob = matchedTarget.getJob();
             }
         }

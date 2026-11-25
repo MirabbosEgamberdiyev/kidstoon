@@ -18,4 +18,6 @@ public interface StylePresetRepository extends JpaRepository<StylePreset, UUID> 
 
     @Query("SELECT s FROM StylePreset s WHERE s.id = :id AND (s.tenant IS NULL OR s.tenant.id = :tenantId)")
     Optional<StylePreset> findAvailableById(@Param("id") UUID id, @Param("tenantId") UUID tenantId);
+
+    Optional<StylePreset> findByIdAndTenantId(UUID id, UUID tenantId);
 }

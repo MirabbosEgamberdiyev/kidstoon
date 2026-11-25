@@ -49,7 +49,8 @@ class TakedownControllerTest {
                 .job(VideoJob.builder().topic("Sample Cartoon").build())
                 .build();
 
-        when(targetRepository.findAll()).thenReturn(List.of(target));
+        when(targetRepository.findFirstByYoutubeVideoIdIgnoreCase("dQw4w9WgXcQ"))
+                .thenReturn(java.util.Optional.of(target));
         when(takedownRepository.save(any(TakedownRequest.class))).thenAnswer(invocation -> {
             TakedownRequest req = invocation.getArgument(0);
             req.setId(takedownId);

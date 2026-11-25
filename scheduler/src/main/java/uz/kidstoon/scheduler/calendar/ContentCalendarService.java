@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.common.enums.VideoFormat;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.DistributionTarget;
 import uz.kidstoon.domain.entity.PublishSlot;
 import uz.kidstoon.domain.entity.YouTubeChannel;
@@ -53,19 +54,21 @@ public class ContentCalendarService {
     }
 
     /**
-     * Retrieves distribution targets scheduled or published within the specified time range.
+     * Retrieves distribution targets scheduled or published within the specified time range for the current tenant.
      */
     @Transactional(readOnly = true)
     public List<DistributionTarget> getCalendarOverview(Instant start, Instant end) {
-        return targetRepository.findForCalendarRange(start, end);
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        return targetRepository.findForCalendarRangeByTenant(tenantId, start, end);
     }
 
     /**
-     * Reschedules a target to a new publish instant.
+     * Reschedules a target to a new publish instant within the current tenant.
      */
     @Transactional
     public DistributionTarget rescheduleTarget(UUID targetId, Instant newPublishAt) {
-        DistributionTarget target = targetRepository.findById(targetId)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        DistributionTarget target = targetRepository.findByIdAndTenantId(targetId, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Target not found: " + targetId));
 
         if (newPublishAt.isBefore(Instant.now())) {
@@ -78,14 +81,16 @@ public class ContentCalendarService {
     }
 
     /**
-     * Configures a new publish slot for a channel.
+     * Configures a new publish slot for a channel owned by the current tenant.
      */
     @Transactional
     public PublishSlot createSlot(UUID channelId, String cronExpression, String timezone, VideoFormat format) {
-        YouTubeChannel channel = channelRepository.findById(channelId)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        YouTubeChannel channel = channelRepository.findByIdAndTenantId(channelId, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Channel not found: " + channelId));
 
         PublishSlot slot = PublishSlot.builder()
+                .tenant(channel.getTenant())
                 .channel(channel)
                 .cronExpression(cronExpression)
                 .timezone(timezone != null ? timezone : channel.getTimezone())
@@ -98,6 +103,9 @@ public class ContentCalendarService {
 
     @Transactional(readOnly = true)
     public List<PublishSlot> getChannelSlots(UUID channelId) {
-        return publishSlotRepository.findByChannelId(channelId);
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        channelRepository.findByIdAndTenantId(channelId, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Channel not found: " + channelId));
+        return publishSlotRepository.findByChannelIdAndTenantId(channelId, tenantId);
     }
 }

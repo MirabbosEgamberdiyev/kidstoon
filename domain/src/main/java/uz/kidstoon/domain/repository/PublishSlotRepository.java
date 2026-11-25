@@ -11,4 +11,5 @@ import java.util.UUID;
 public interface PublishSlotRepository extends JpaRepository<PublishSlot, UUID> {
     List<PublishSlot> findByChannelIdAndActiveTrue(UUID channelId);
     List<PublishSlot> findByChannelId(UUID channelId);
+    List<PublishSlot> findByChannelIdAndTenantId(UUID channelId, UUID tenantId);
 }

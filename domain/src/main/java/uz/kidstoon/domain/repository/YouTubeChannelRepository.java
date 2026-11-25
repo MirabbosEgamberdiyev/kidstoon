@@ -16,4 +16,5 @@ public interface YouTubeChannelRepository extends JpaRepository<YouTubeChannel, 
     List<YouTubeChannel> findByTenantId(UUID tenantId);
     List<YouTubeChannel> findByTenantIdAndActiveTrue(UUID tenantId);
     Optional<YouTubeChannel> findByIdAndTenantId(UUID id, UUID tenantId);
+    List<YouTubeChannel> findAllByIdInAndTenantId(List<UUID> ids, UUID tenantId);
 }

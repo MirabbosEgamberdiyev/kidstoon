@@ -95,7 +95,11 @@ public class NotificationController {
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        Notification notification = notificationRepository.findById(id)
+        UUID tenantId = getTenantId(principal);
+        if (tenantId == null) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required");
+        }
+        Notification notification = notificationRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Notification not found: " + id));
 
         notification.setRead(true);

@@ -40,6 +40,7 @@ import uz.kidstoon.common.enums.VideoFormat;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.events.StageExecutionEvent;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.common.util.HashUtils;
 import uz.kidstoon.domain.entity.Asset;
 import uz.kidstoon.domain.entity.CartoonCharacter;
@@ -119,29 +120,32 @@ public class JobController {
     ) {
         log.info("Creating new cartoon job: topic='{}', language='{}'", request.getTopic(), request.getLanguage());
 
+        UUID tenantId = requireTenantId(principal);
+
         StylePreset stylePreset = null;
         if (request.getStylePresetId() != null) {
-            stylePreset = stylePresetRepository.findById(request.getStylePresetId()).orElse(null);
+            stylePreset = stylePresetRepository.findAvailableById(request.getStylePresetId(), tenantId)
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + request.getStylePresetId()));
         }
 
         Series series = null;
         if (request.getSeriesId() != null) {
-            series = seriesRepository.findById(request.getSeriesId()).orElse(null);
+            series = seriesRepository.findByIdAndTenantId(request.getSeriesId(), tenantId)
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + request.getSeriesId()));
         }
 
         List<CartoonCharacter> characters = new ArrayList<>();
         if (request.getCharacterIds() != null && !request.getCharacterIds().isEmpty()) {
-            characters = characterRepository.findAllById(request.getCharacterIds());
+            characters = characterRepository.findAllByIdInAndTenantId(request.getCharacterIds(), tenantId);
+            long distinctCount = request.getCharacterIds().stream().distinct().count();
+            if (characters.size() != distinctCount) {
+                throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "One or more characters not found");
+            }
         }
 
         List<String> formatStrings = request.getFormats().stream()
                 .map(Enum::name)
                 .toList();
-
-        UUID tenantId = (principal != null && principal.getTenantId() != null)
-                ? principal.getTenantId()
-                : uz.kidstoon.common.tenant.TenantContextHolder.getTenantId()
-                        .orElseThrow(() -> new KidsToonException(ErrorCode.UNAUTHORIZED, "Tenant context required"));
 
         uz.kidstoon.domain.entity.Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Tenant not found: " + tenantId));
@@ -225,10 +229,12 @@ public class JobController {
 
         // Pre-plan distribution targets if target channels specified
         if (request.getTargetChannelIds() != null && !request.getTargetChannelIds().isEmpty()) {
-            List<YouTubeChannel> channels = channelRepository.findAllById(request.getTargetChannelIds());
-            if (!channels.isEmpty()) {
-                distributionPlanner.planDistribution(savedJob, channels);
+            List<YouTubeChannel> channels = channelRepository.findAllByIdInAndTenantId(request.getTargetChannelIds(), tenantId);
+            long distinctChannels = request.getTargetChannelIds().stream().distinct().count();
+            if (channels.size() != distinctChannels) {
+                throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "One or more YouTube channels not found");
             }
+            distributionPlanner.planDistribution(savedJob, channels);
         }
 
         // Trigger the first stage (Script Generation) via Transactional Outbox with Plan Priority
@@ -258,10 +264,11 @@ public class JobController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<VideoJob> jobPage = (status != null)
-                ? videoJobRepository.findByStatus(status, pageable)
-                : videoJobRepository.findAll(pageable);
+                ? videoJobRepository.findByTenantIdAndStatus(tenantId, status, pageable)
+                : videoJobRepository.findByTenantId(tenantId, pageable);
 
         return ResponseEntity.ok(jobPage.map(this::toJobResponse));
     }
@@ -271,23 +278,24 @@ public class JobController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<JobDetailResponse> getJobDetails(@PathVariable UUID id) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
-        String scriptJson = scriptRepository.findByJobId(id).stream()
+        String scriptJson = scriptRepository.findByJobIdAndJobTenantId(id, tenantId).stream()
                 .findFirst()
                 .map(Script::getJsonPayload)
                 .orElse(null);
 
-        List<StageRunResponse> stages = stageRunRepository.findByJobIdOrderByStartedAtDesc(id).stream()
+        List<StageRunResponse> stages = stageRunRepository.findByJobIdAndJobTenantIdOrderByStartedAtDesc(id, tenantId).stream()
                 .map(this::toStageResponse)
                 .toList();
 
-        List<AssetResponse> assets = assetRepository.findByJobId(id).stream()
+        List<AssetResponse> assets = assetRepository.findByJobIdAndTenantId(id, tenantId).stream()
                 .map(this::toAssetResponse)
                 .toList();
 
-        List<DistributionTargetResponse> targets = targetRepository.findByJobId(id).stream()
+        List<DistributionTargetResponse> targets = targetRepository.findByJobIdAndTenantId(id, tenantId).stream()
                 .map(this::toTargetResponse)
                 .toList();
 
@@ -309,7 +317,8 @@ public class JobController {
             @RequestBody(required = false) JobApprovalRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = requireTenantId(principal);
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         boolean approved = request == null || request.isApproved();
@@ -321,7 +330,7 @@ public class JobController {
             videoJobRepository.save(job);
 
             // Trigger planned distribution targets
-            List<DistributionTarget> targets = targetRepository.findByJobId(id);
+            List<DistributionTarget> targets = targetRepository.findByJobIdAndTenantId(id, tenantId);
             for (DistributionTarget target : targets) {
                 outboxService.publishEvent(
                         "DistributionTriggerEvent",
@@ -356,7 +365,8 @@ public class JobController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> cancelJob(@PathVariable UUID id) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         jobStateMachine.transition(job, JobStatus.CANCELLED);
@@ -375,7 +385,8 @@ public class JobController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> retryJob(@PathVariable UUID id) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         if (job.getStatus() != JobStatus.FAILED) {
@@ -423,7 +434,8 @@ public class JobController {
             @PathVariable UUID id,
             @Valid @RequestBody JobDtos.UpdateScriptRequest request
     ) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         // Content safety check on updated script
@@ -436,7 +448,7 @@ public class JobController {
             throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "Script validation failed: " + String.join("; ", schemaErrors));
         }
 
-        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst()
+        Script script = scriptRepository.findByJobIdAndJobTenantId(job.getId(), tenantId).stream().findFirst()
                 .orElseGet(() -> Script.builder()
                         .job(job)
                         .language(job.getLanguages() != null && !job.getLanguages().isEmpty() ? job.getLanguages().get(0) : "uz")
@@ -456,7 +468,8 @@ public class JobController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<VideoJobResponse> approveScript(@PathVariable UUID id) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         job.setScriptApproved(true);
@@ -491,10 +504,11 @@ public class JobController {
             @PathVariable int sceneIndex,
             @RequestBody JobDtos.RegenerateSceneRequest request
     ) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
-        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst()
+        Script script = scriptRepository.findByJobIdAndJobTenantId(job.getId(), tenantId).stream().findFirst()
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Script not found for job: " + id));
 
         String prompt = request.getPromptEn();
@@ -522,7 +536,7 @@ public class JobController {
             storageService.upload(imageKey, new java.io.ByteArrayInputStream(imageBytes), imageBytes.length, "image/png");
 
             // Update or save Asset
-            Asset asset = assetRepository.findFirstByJobIdAndTypeAndSceneIndex(job.getId(), AssetType.SCENE_IMAGE, sceneIndex)
+            Asset asset = assetRepository.findFirstByJobIdAndTenantIdAndTypeAndSceneIndex(job.getId(), tenantId, AssetType.SCENE_IMAGE, sceneIndex)
                     .orElseGet(() -> Asset.builder()
                             .tenant(job.getTenant())
                             .job(job)
@@ -557,7 +571,10 @@ public class JobController {
             @PathVariable UUID id,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        UUID userId = (principal != null && principal.getUser() != null) ? principal.getUser().getId() : UUID.randomUUID();
+        UUID tenantId = requireTenantId(principal);
+        videoJobRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
+        UUID userId = (principal != null && principal.getId() != null) ? principal.getId() : UUID.randomUUID();
         var ticket = sseTicketService.issueTicket(id, userId);
         return ResponseEntity.ok(Map.of(
                 "ticket", ticket.getTicket(),
@@ -635,11 +652,12 @@ public class JobController {
             @RequestParam(required = false) String language,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        VideoJob job = videoJobRepository.findById(id)
+        UUID tenantId = requireTenantId(principal);
+        VideoJob job = videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
 
         // Find rendered video assets
-        List<Asset> renders = assetRepository.findByJobIdAndType(job.getId(), AssetType.RENDER);
+        List<Asset> renders = assetRepository.findByJobIdAndTenantIdAndType(job.getId(), tenantId, AssetType.RENDER);
         if (renders.isEmpty()) {
             throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Final render video not found for job: " + id);
         }
@@ -699,5 +717,12 @@ public class JobController {
                 .bytesUploaded(target.getBytesUploaded())
                 .lastError(target.getLastError())
                 .build();
+    }
+
+    private UUID requireTenantId(UserPrincipal principal) {
+        if (principal != null && principal.getTenantId() != null) {
+            return principal.getTenantId();
+        }
+        return TenantContextHolder.requireTenantId();
     }
 }

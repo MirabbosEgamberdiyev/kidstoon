@@ -23,6 +23,8 @@ import uz.kidstoon.common.enums.TenantRole;
 import uz.kidstoon.common.enums.UserAccountStatus;
 import uz.kidstoon.common.enums.VideoFormat;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContext;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.billing.CreditService;
 import uz.kidstoon.domain.billing.PricingEngine;
 import uz.kidstoon.domain.entity.Asset;
@@ -135,6 +137,12 @@ class JobResilienceAndEditingTest {
                 .build();
         job.setId(jobId);
         job.setCreatedAt(Instant.now());
+        TenantContextHolder.setContext(TenantContext.of(tenantId, userAccount.getId(), TenantRole.OWNER));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        TenantContextHolder.clear();
     }
 
     @Test
@@ -235,9 +243,9 @@ class JobResilienceAndEditingTest {
         String validJson = "{\"scenes\":[]}";
         UpdateScriptRequest request = new UpdateScriptRequest(validJson);
 
-        when(videoJobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(videoJobRepository.findByIdAndTenantId(jobId, tenantId)).thenReturn(Optional.of(job));
         when(schemaValidator.validate(validJson, 60)).thenReturn(List.of()); // No errors
-        when(scriptRepository.findByJobId(jobId)).thenReturn(List.of());
+        when(scriptRepository.findByJobIdAndJobTenantId(jobId, tenantId)).thenReturn(List.of());
         when(scriptRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ResponseEntity<JobDtos.JobDetailResponse> response = jobController.updateScript(jobId, request);
@@ -252,7 +260,7 @@ class JobResilienceAndEditingTest {
         job.setRequiresScriptReview(true);
         job.setScriptApproved(false);
 
-        when(videoJobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(videoJobRepository.findByIdAndTenantId(jobId, tenantId)).thenReturn(Optional.of(job));
         when(videoJobRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ResponseEntity<VideoJobResponse> response = jobController.approveScript(jobId);
@@ -268,12 +276,12 @@ class JobResilienceAndEditingTest {
     void testRegenerateScene() {
         Script script = Script.builder().job(job).jsonPayload("{}").build();
 
-        when(videoJobRepository.findById(jobId)).thenReturn(Optional.of(job));
-        when(scriptRepository.findByJobId(jobId)).thenReturn(List.of(script));
+        when(videoJobRepository.findByIdAndTenantId(jobId, tenantId)).thenReturn(Optional.of(job));
+        when(scriptRepository.findByJobIdAndJobTenantId(jobId, tenantId)).thenReturn(List.of(script));
         when(imageProvider.generateImage(any())).thenReturn(
                 ImageGenerationResult.builder().imageBytes(new byte[]{1, 2, 3}).build()
         );
-        when(assetRepository.findFirstByJobIdAndTypeAndSceneIndex(jobId, uz.kidstoon.common.enums.AssetType.SCENE_IMAGE, 1))
+        when(assetRepository.findFirstByJobIdAndTenantIdAndTypeAndSceneIndex(jobId, tenantId, uz.kidstoon.common.enums.AssetType.SCENE_IMAGE, 1))
                 .thenReturn(Optional.empty());
 
         RegenerateSceneRequest request = new RegenerateSceneRequest("Little teddy bear", true, false);
@@ -300,8 +308,8 @@ class JobResilienceAndEditingTest {
                 .build();
         renderAsset.setId(UUID.randomUUID());
 
-        when(videoJobRepository.findById(jobId)).thenReturn(Optional.of(job));
-        when(assetRepository.findByJobIdAndType(jobId, uz.kidstoon.common.enums.AssetType.RENDER))
+        when(videoJobRepository.findByIdAndTenantId(jobId, tenantId)).thenReturn(Optional.of(job));
+        when(assetRepository.findByJobIdAndTenantIdAndType(jobId, tenantId, uz.kidstoon.common.enums.AssetType.RENDER))
                 .thenReturn(List.of(renderAsset));
         when(storageService.generatePresignedUrl(eq("tenants/123/renders/final.mp4"), any()))
                 .thenReturn("https://s3.kidstoon.uz/presigned-final.mp4");

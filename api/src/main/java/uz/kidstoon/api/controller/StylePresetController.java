@@ -12,8 +12,10 @@ import uz.kidstoon.api.dto.AdministrationAndContentDtos.CreateStylePresetRequest
 import uz.kidstoon.api.dto.AdministrationAndContentDtos.StylePresetResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.StylePreset;
 import uz.kidstoon.domain.repository.StylePresetRepository;
+import uz.kidstoon.domain.repository.TenantRepository;
 
 import java.util.List;
 import java.util.UUID;
@@ -26,13 +28,15 @@ import java.util.UUID;
 public class StylePresetController {
 
     private final StylePresetRepository stylePresetRepository;
+    private final TenantRepository tenantRepository;
 
     @Operation(summary = "Get all visual style presets")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<StylePresetResponse>> listPresets() {
-        List<StylePreset> presets = stylePresetRepository.findAll();
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        List<StylePreset> presets = stylePresetRepository.findAvailableByTenantId(tenantId);
         List<StylePresetResponse> responses = presets.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(responses);
     }
@@ -42,7 +46,8 @@ public class StylePresetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<StylePresetResponse> getPresetById(@PathVariable UUID id) {
-        StylePreset preset = stylePresetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        StylePreset preset = stylePresetRepository.findAvailableById(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + id));
         return ResponseEntity.ok(toResponse(preset));
     }
@@ -52,7 +57,9 @@ public class StylePresetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<StylePresetResponse> createPreset(@Valid @RequestBody CreateStylePresetRequest request) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         StylePreset preset = StylePreset.builder()
+                .tenant(tenantRepository.getReferenceById(tenantId))
                 .name(request.getName())
                 .imageStyleSuffix(request.getImageStyleSuffix())
                 .negativePrompt(request.getNegativePrompt() != null ? request.getNegativePrompt() : "")
@@ -69,7 +76,8 @@ public class StylePresetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<StylePresetResponse> updatePreset(@PathVariable UUID id, @Valid @RequestBody CreateStylePresetRequest request) {
-        StylePreset preset = stylePresetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        StylePreset preset = stylePresetRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + id));
 
         preset.setName(request.getName());
@@ -90,10 +98,10 @@ public class StylePresetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deletePreset(@PathVariable UUID id) {
-        if (!stylePresetRepository.existsById(id)) {
-            throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + id);
-        }
-        stylePresetRepository.deleteById(id);
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        StylePreset preset = stylePresetRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + id));
+        stylePresetRepository.delete(preset);
         return ResponseEntity.noContent().build();
     }
 

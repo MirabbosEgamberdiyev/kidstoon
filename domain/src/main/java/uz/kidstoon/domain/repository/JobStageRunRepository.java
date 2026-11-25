@@ -15,6 +15,8 @@ public interface JobStageRunRepository extends JpaRepository<JobStageRun, UUID> 
 
     List<JobStageRun> findByJobIdOrderByStartedAtDesc(UUID jobId);
 
+    List<JobStageRun> findByJobIdAndJobTenantIdOrderByStartedAtDesc(UUID jobId, UUID tenantId);
+
     Optional<JobStageRun> findFirstByJobIdAndStageAndInputHashAndStatus(
             UUID jobId, StageType stage, String inputHash, StageStatus status
     );

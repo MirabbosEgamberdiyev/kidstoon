@@ -12,6 +12,7 @@ import java.util.UUID;
 @Repository
 public interface YouTubeAccountRepository extends JpaRepository<YouTubeAccount, UUID> {
     Optional<YouTubeAccount> findByGoogleSubject(String googleSubject);
+    Optional<YouTubeAccount> findByTenantIdAndGoogleSubject(UUID tenantId, String googleSubject);
     List<YouTubeAccount> findByTokenStatus(TokenStatus status);
     List<YouTubeAccount> findByTenantId(UUID tenantId);
     Optional<YouTubeAccount> findByIdAndTenantId(UUID id, UUID tenantId);

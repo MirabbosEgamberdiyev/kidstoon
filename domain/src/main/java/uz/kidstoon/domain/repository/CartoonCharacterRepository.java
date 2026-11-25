@@ -17,4 +17,6 @@ public interface CartoonCharacterRepository extends JpaRepository<CartoonCharact
     List<CartoonCharacter> findByTenantIdAndSeriesId(UUID tenantId, UUID seriesId);
 
     Optional<CartoonCharacter> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<CartoonCharacter> findAllByIdInAndTenantId(List<UUID> ids, UUID tenantId);
 }

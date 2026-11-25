@@ -11,6 +11,7 @@ import java.util.UUID;
 
 @Repository
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
+    Optional<Invoice> findByIdAndTenantId(UUID id, UUID tenantId);
     Optional<Invoice> findByInvoiceNumber(String invoiceNumber);
     Page<Invoice> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
     long countByTenantId(UUID tenantId);

@@ -16,7 +16,13 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
 
     List<Asset> findByJobId(UUID jobId);
 
+    Optional<Asset> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    List<Asset> findByJobIdAndTenantId(UUID jobId, UUID tenantId);
+
     List<Asset> findByJobIdAndType(UUID jobId, AssetType type);
+
+    List<Asset> findByJobIdAndTenantIdAndType(UUID jobId, UUID tenantId, AssetType type);
 
     Optional<Asset> findFirstByJobIdAndTypeAndFormatAndLanguage(
             UUID jobId, AssetType type, VideoFormat format, String language
@@ -24,6 +30,10 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
 
     Optional<Asset> findFirstByJobIdAndTypeAndSceneIndex(
             UUID jobId, AssetType type, Integer sceneIndex
+    );
+
+    Optional<Asset> findFirstByJobIdAndTenantIdAndTypeAndSceneIndex(
+            UUID jobId, UUID tenantId, AssetType type, Integer sceneIndex
     );
 
     Optional<Asset> findFirstByJobIdAndTypeAndSceneIndexAndFormat(

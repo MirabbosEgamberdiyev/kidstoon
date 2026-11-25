@@ -128,7 +128,7 @@ class NotificationAndWebhookControllersTest {
                 .build();
         notification.setId(notifId);
 
-        when(notificationRepository.findById(notifId)).thenReturn(Optional.of(notification));
+        when(notificationRepository.findByIdAndTenantId(notifId, tenantId)).thenReturn(Optional.of(notification));
 
         var resp = notificationController.markAsRead(notifId, principal);
         assertThat(resp.getStatusCode().is2xxSuccessful()).isTrue();

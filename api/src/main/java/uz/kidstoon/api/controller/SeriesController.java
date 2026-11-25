@@ -12,11 +12,13 @@ import uz.kidstoon.api.dto.AdministrationAndContentDtos.CreateSeriesRequest;
 import uz.kidstoon.api.dto.AdministrationAndContentDtos.SeriesResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.Series;
 import uz.kidstoon.domain.entity.StylePreset;
 import uz.kidstoon.domain.repository.CartoonCharacterRepository;
 import uz.kidstoon.domain.repository.SeriesRepository;
 import uz.kidstoon.domain.repository.StylePresetRepository;
+import uz.kidstoon.domain.repository.TenantRepository;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,13 +33,15 @@ public class SeriesController {
     private final SeriesRepository seriesRepository;
     private final StylePresetRepository stylePresetRepository;
     private final CartoonCharacterRepository characterRepository;
+    private final TenantRepository tenantRepository;
 
     @Operation(summary = "Get all cartoon series")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<SeriesResponse>> listSeries() {
-        List<Series> seriesList = seriesRepository.findAll();
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        List<Series> seriesList = seriesRepository.findByTenantId(tenantId);
         List<SeriesResponse> responses = seriesList.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(responses);
     }
@@ -47,7 +51,8 @@ public class SeriesController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<SeriesResponse> getSeriesById(@PathVariable UUID id) {
-        Series series = seriesRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        Series series = seriesRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + id));
         return ResponseEntity.ok(toResponse(series));
     }
@@ -57,13 +62,15 @@ public class SeriesController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<SeriesResponse> createSeries(@Valid @RequestBody CreateSeriesRequest request) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         StylePreset style = null;
         if (request.getDefaultStyleId() != null) {
-            style = stylePresetRepository.findById(request.getDefaultStyleId())
+            style = stylePresetRepository.findAvailableById(request.getDefaultStyleId(), tenantId)
                     .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + request.getDefaultStyleId()));
         }
 
         Series series = Series.builder()
+                .tenant(tenantRepository.getReferenceById(tenantId))
                 .name(request.getTitle())
                 .description(request.getDescription())
                 .defaultStyle(style)
@@ -78,13 +85,14 @@ public class SeriesController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<SeriesResponse> updateSeries(@PathVariable UUID id, @Valid @RequestBody CreateSeriesRequest request) {
-        Series series = seriesRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        Series series = seriesRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + id));
 
         series.setName(request.getTitle());
         series.setDescription(request.getDescription());
         if (request.getDefaultStyleId() != null) {
-            StylePreset style = stylePresetRepository.findById(request.getDefaultStyleId())
+            StylePreset style = stylePresetRepository.findAvailableById(request.getDefaultStyleId(), tenantId)
                     .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Style preset not found: " + request.getDefaultStyleId()));
             series.setDefaultStyle(style);
         } else {
@@ -100,15 +108,15 @@ public class SeriesController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<Void> deleteSeries(@PathVariable UUID id) {
-        if (!seriesRepository.existsById(id)) {
-            throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + id);
-        }
-        seriesRepository.deleteById(id);
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        Series series = seriesRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + id));
+        seriesRepository.delete(series);
         return ResponseEntity.noContent().build();
     }
 
     private SeriesResponse toResponse(Series series) {
-        int charCount = characterRepository.findBySeriesId(series.getId()).size();
+        int charCount = characterRepository.findByTenantIdAndSeriesId(series.getTenant().getId(), series.getId()).size();
         return SeriesResponse.builder()
                 .id(series.getId())
                 .title(series.getName())

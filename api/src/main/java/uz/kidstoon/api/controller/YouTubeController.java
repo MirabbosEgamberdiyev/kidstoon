@@ -32,6 +32,7 @@ import uz.kidstoon.api.security.UserPrincipal;
 import uz.kidstoon.common.enums.ModerationStatus;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.CommentCache;
 import uz.kidstoon.domain.entity.YouTubeAccount;
 import uz.kidstoon.domain.entity.YouTubeChannel;
@@ -97,7 +98,8 @@ public class YouTubeController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<YouTubeAccountResponse>> listAccounts() {
-        List<YouTubeAccountResponse> accounts = accountRepository.findAll().stream()
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        List<YouTubeAccountResponse> accounts = accountRepository.findByTenantId(tenantId).stream()
                 .map(this::toAccountResponse)
                 .toList();
         return ResponseEntity.ok(accounts);
@@ -108,7 +110,8 @@ public class YouTubeController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_ADMIN)
     @Transactional
     public ResponseEntity<Void> disconnectAccount(@PathVariable UUID id) {
-        YouTubeAccount account = accountRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        YouTubeAccount account = accountRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Account not found: " + id));
 
         oAuthService.disconnectAccount(account);
@@ -120,7 +123,8 @@ public class YouTubeController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<List<YouTubeChannelResponse>> listChannels() {
-        List<YouTubeChannelResponse> channels = channelRepository.findAll().stream()
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        List<YouTubeChannelResponse> channels = channelRepository.findByTenantId(tenantId).stream()
                 .map(this::toChannelResponse)
                 .toList();
         return ResponseEntity.ok(channels);
@@ -134,7 +138,8 @@ public class YouTubeController {
             @PathVariable UUID id,
             @RequestBody UpdateChannelRequest request
     ) {
-        YouTubeChannel channel = channelRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        YouTubeChannel channel = channelRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Channel not found: " + id));
 
         if (request.getDefaultLanguage() != null) channel.setDefaultLanguage(request.getDefaultLanguage());

@@ -133,7 +133,9 @@ public class WebhookService {
     }
 
     @Transactional(readOnly = true)
-    public Page<WebhookDeliveryResponse> getDeliveries(UUID subscriptionId, int page, int size) {
+    public Page<WebhookDeliveryResponse> getDeliveries(UUID tenantId, UUID subscriptionId, int page, int size) {
+        subscriptionRepository.findByIdAndTenantId(subscriptionId, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Webhook subscription not found: " + subscriptionId));
         return deliveryRepository.findBySubscriptionIdOrderByCreatedAtDesc(subscriptionId, PageRequest.of(page, size))
                 .map(d -> WebhookDeliveryResponse.builder()
                         .id(d.getId())

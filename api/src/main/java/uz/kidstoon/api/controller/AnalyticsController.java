@@ -16,6 +16,7 @@ import uz.kidstoon.api.dto.CalendarAndAnalyticsDtos.ChannelAnalyticsResponse;
 import uz.kidstoon.api.dto.CalendarAndAnalyticsDtos.DailyMetricResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.AnalyticsSnapshot;
 import uz.kidstoon.domain.entity.YouTubeChannel;
 import uz.kidstoon.domain.repository.AnalyticsSnapshotRepository;
@@ -47,7 +48,8 @@ public class AnalyticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end
     ) {
-        YouTubeChannel channel = channelRepository.findById(channelId)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        YouTubeChannel channel = channelRepository.findByIdAndTenantId(channelId, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Channel not found: " + channelId));
 
         LocalDate startDate = (start != null) ? start : LocalDate.now().minusDays(30);

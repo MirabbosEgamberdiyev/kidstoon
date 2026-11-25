@@ -80,10 +80,12 @@ public class WebhookController {
     @PreAuthorize(AuthExpressions.TENANT_ADMIN)
     public ResponseEntity<Page<WebhookDeliveryResponse>> getDeliveries(
             @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return ResponseEntity.ok(webhookService.getDeliveries(id, page, size));
+        UUID tenantId = getTenantId(principal);
+        return ResponseEntity.ok(webhookService.getDeliveries(tenantId, id, page, size));
     }
 
     private UUID getTenantId(UserPrincipal principal) {

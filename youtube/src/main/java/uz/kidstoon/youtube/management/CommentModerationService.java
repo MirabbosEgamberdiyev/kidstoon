@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.common.enums.ModerationStatus;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.CommentCache;
 import uz.kidstoon.domain.entity.YouTubeChannel;
 import uz.kidstoon.domain.repository.CommentCacheRepository;
@@ -106,7 +107,8 @@ public class CommentModerationService {
      */
     @Transactional
     public void updateModerationStatus(UUID commentCacheId, ModerationStatus newStatus) {
-        CommentCache comment = commentCacheRepository.findById(commentCacheId)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        CommentCache comment = commentCacheRepository.findByIdAndTenantId(commentCacheId, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Comment not found"));
 
         comment.setModerationStatus(newStatus);
@@ -150,7 +152,8 @@ public class CommentModerationService {
      */
     @Transactional
     public void replyToComment(UUID commentCacheId, String replyText) {
-        CommentCache comment = commentCacheRepository.findById(commentCacheId)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        CommentCache comment = commentCacheRepository.findByIdAndTenantId(commentCacheId, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Comment not found"));
 
         YouTubeChannel channel = comment.getChannel();
@@ -183,9 +186,12 @@ public class CommentModerationService {
 
     @Transactional(readOnly = true)
     public Page<CommentCache> getCommentsForModeration(UUID channelId, ModerationStatus status, Pageable pageable) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         if (channelId != null) {
-            return commentCacheRepository.findByChannelIdAndModerationStatus(channelId, status, pageable);
+            channelRepository.findByIdAndTenantId(channelId, tenantId)
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Channel not found: " + channelId));
+            return commentCacheRepository.findByChannelIdAndTenantIdAndModerationStatus(channelId, tenantId, status, pageable);
         }
-        return commentCacheRepository.findByModerationStatus(status, pageable);
+        return commentCacheRepository.findByTenantIdAndModerationStatus(tenantId, status, pageable);
     }
 }

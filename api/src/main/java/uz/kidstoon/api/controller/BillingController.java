@@ -285,8 +285,7 @@ public class BillingController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         UUID tenantId = resolveTenantId(principal);
-        Invoice invoice = invoiceRepository.findById(id)
-                .filter(inv -> inv.getTenant().getId().equals(tenantId))
+        Invoice invoice = invoiceRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Invoice not found: " + id));
 
         String html = invoiceService.renderInvoiceHtml(invoice);

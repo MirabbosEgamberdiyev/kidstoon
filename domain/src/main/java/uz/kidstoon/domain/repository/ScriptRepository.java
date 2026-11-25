@@ -11,5 +11,6 @@ import java.util.UUID;
 @Repository
 public interface ScriptRepository extends JpaRepository<Script, UUID> {
     List<Script> findByJobId(UUID jobId);
+    List<Script> findByJobIdAndJobTenantId(UUID jobId, UUID tenantId);
     Optional<Script> findByJobIdAndLanguage(UUID jobId, String language);
 }

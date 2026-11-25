@@ -24,11 +24,17 @@ public interface DistributionTargetRepository extends JpaRepository<Distribution
 
     List<DistributionTarget> findByJobId(UUID jobId);
 
+    List<DistributionTarget> findByJobIdAndTenantId(UUID jobId, UUID tenantId);
+
     List<DistributionTarget> findByChannelId(UUID channelId);
+
+    List<DistributionTarget> findByChannelIdAndTenantId(UUID channelId, UUID tenantId);
 
     List<DistributionTarget> findByStatus(DistributionStatus status);
 
     List<DistributionTarget> findByChannelIdAndStatus(UUID channelId, DistributionStatus status);
+
+    Optional<DistributionTarget> findFirstByYoutubeVideoIdIgnoreCase(String youtubeVideoId);
 
     Optional<DistributionTarget> findByIdempotencyKey(String idempotencyKey);
 
@@ -47,4 +53,7 @@ public interface DistributionTargetRepository extends JpaRepository<Distribution
 
     @Query("SELECT t FROM DistributionTarget t WHERE (t.publishAt BETWEEN :start AND :end) OR (t.publishAt IS NULL AND t.createdAt BETWEEN :start AND :end) ORDER BY COALESCE(t.publishAt, t.createdAt) ASC")
     List<DistributionTarget> findForCalendarRange(@Param("start") Instant start, @Param("end") Instant end);
+
+    @Query("SELECT t FROM DistributionTarget t WHERE t.tenant.id = :tenantId AND ((t.publishAt BETWEEN :start AND :end) OR (t.publishAt IS NULL AND t.createdAt BETWEEN :start AND :end)) ORDER BY COALESCE(t.publishAt, t.createdAt) ASC")
+    List<DistributionTarget> findForCalendarRangeByTenant(@Param("tenantId") UUID tenantId, @Param("start") Instant start, @Param("end") Instant end);
 }

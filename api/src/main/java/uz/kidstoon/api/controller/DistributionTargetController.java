@@ -16,6 +16,7 @@ import uz.kidstoon.common.enums.PublishMode;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.events.DistributionTriggerEvent;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.DistributionTarget;
 import uz.kidstoon.domain.outbox.OutboxService;
 import uz.kidstoon.domain.repository.DistributionTargetRepository;
@@ -43,13 +44,14 @@ public class DistributionTargetController {
             @RequestParam(required = false) UUID jobId,
             @RequestParam(required = false) UUID channelId
     ) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
         List<DistributionTarget> targets;
         if (jobId != null) {
-            targets = targetRepository.findByJobId(jobId);
+            targets = targetRepository.findByJobIdAndTenantId(jobId, tenantId);
         } else if (channelId != null) {
-            targets = targetRepository.findByChannelId(channelId);
+            targets = targetRepository.findByChannelIdAndTenantId(channelId, tenantId);
         } else {
-            targets = targetRepository.findAll();
+            targets = targetRepository.findByTenantId(tenantId);
         }
 
         List<TargetDetailResponse> responses = targets.stream().map(this::toResponse).toList();
@@ -61,7 +63,8 @@ public class DistributionTargetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
     @Transactional(readOnly = true)
     public ResponseEntity<TargetDetailResponse> getTargetById(@PathVariable UUID id) {
-        DistributionTarget target = targetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        DistributionTarget target = targetRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Distribution target not found: " + id));
         return ResponseEntity.ok(toResponse(target));
     }
@@ -71,7 +74,8 @@ public class DistributionTargetController {
     @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_WRITE)
     @Transactional
     public ResponseEntity<TargetDetailResponse> publishNow(@PathVariable UUID id) {
-        DistributionTarget target = targetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        DistributionTarget target = targetRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Distribution target not found: " + id));
 
         if (target.getStatus() == DistributionStatus.PUBLISHED) {
@@ -106,7 +110,8 @@ public class DistributionTargetController {
             @PathVariable UUID id,
             @Valid @RequestBody RescheduleTargetRequest request
     ) {
-        DistributionTarget target = targetRepository.findById(id)
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        DistributionTarget target = targetRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Distribution target not found: " + id));
 
         if (target.getStatus() == DistributionStatus.PUBLISHED) {
