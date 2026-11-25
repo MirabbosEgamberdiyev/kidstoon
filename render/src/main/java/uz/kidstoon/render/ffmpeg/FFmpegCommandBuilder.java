@@ -22,6 +22,9 @@ public class FFmpegCommandBuilder {
         List<String> cmd = new ArrayList<>();
         cmd.add(properties.getFfmpegPath());
         cmd.add("-y");
+        cmd.add("-nostats");
+        cmd.add("-loglevel");
+        cmd.add("error");
         cmd.add("-loop");
         cmd.add("1");
         cmd.add("-t");
@@ -66,6 +69,9 @@ public class FFmpegCommandBuilder {
         List<String> cmd = new ArrayList<>();
         cmd.add(properties.getFfmpegPath());
         cmd.add("-y");
+        cmd.add("-nostats");
+        cmd.add("-loglevel");
+        cmd.add("error");
 
         // Add video clip inputs
         for (Path clip : clipPaths) {

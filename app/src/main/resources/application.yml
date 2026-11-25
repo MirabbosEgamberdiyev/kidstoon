@@ -67,8 +67,12 @@ spring:
       max-file-size: 500MB
       max-request-size: 500MB
 
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
+
 server:
   port: ${SERVER_PORT:8080}
+  shutdown: graceful
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json

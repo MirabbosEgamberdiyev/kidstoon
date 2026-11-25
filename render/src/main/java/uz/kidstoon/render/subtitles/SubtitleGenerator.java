@@ -109,17 +109,30 @@ public class SubtitleGenerator {
     }
 
     private String buildKaraokeWords(String line, double durationSec) {
-        String[] words = line.split("\\s+");
-        if (words.length == 0) return line;
+        String sanitized = line.replaceAll("\\s+", " ").trim();
+        if (sanitized.isEmpty()) {
+            return "";
+        }
+        String[] words = sanitized.split(" ");
 
         int totalCentiseconds = (int) Math.round(durationSec * 100);
         int perWordCenti = Math.max(10, totalCentiseconds / words.length);
 
         StringBuilder sb = new StringBuilder();
         for (String word : words) {
-            sb.append("{\\k").append(perWordCenti).append("}").append(word).append(" ");
+            sb.append("{\\k").append(perWordCenti).append("}").append(escapeAssText(word)).append(" ");
         }
         return sb.toString().trim();
+    }
+
+    private String escapeAssText(String text) {
+        return text
+                .replace("\\", "\\\\")
+                .replace("{", "\\{")
+                .replace("}", "\\}")
+                .replace("\r\n", "\\N")
+                .replace("\n", "\\N")
+                .replace("\r", "\\N");
     }
 
     private String formatAssTime(double seconds) {

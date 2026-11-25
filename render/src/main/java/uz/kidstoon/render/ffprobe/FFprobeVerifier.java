@@ -52,9 +52,9 @@ public class FFprobeVerifier {
                 throw new KidsToonException(ErrorCode.FFPROBE_VERIFICATION_FAILED, "Invalid video duration detected by ffprobe: " + duration);
             }
 
-            if (expectedMinDurationSec > 0 && duration < (expectedMinDurationSec * 0.70)) {
+            if (expectedMinDurationSec > 0 && duration < (expectedMinDurationSec * 0.95)) {
                 throw new KidsToonException(ErrorCode.FFPROBE_VERIFICATION_FAILED,
-                        String.format("Rendered duration %.1fs is below acceptable minimum %ds", duration, expectedMinDurationSec));
+                        String.format("Rendered duration %.1fs is below acceptable 95%% minimum of %ds", duration, expectedMinDurationSec));
             }
 
             // 2. Verify streams

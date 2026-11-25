@@ -17,6 +17,8 @@ import uz.kidstoon.common.enums.PublishMode;
 import uz.kidstoon.common.enums.StageStatus;
 import uz.kidstoon.common.enums.StageType;
 import uz.kidstoon.common.enums.VideoFormat;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.events.DistributionTriggerEvent;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
@@ -43,15 +45,19 @@ import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
 import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -74,6 +80,46 @@ public class RenderStageWorker {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
     private final StageExecutionCoordinator executionCoordinator;
+
+    private static final Duration ORPHAN_TEMP_MAX_AGE = Duration.ofHours(2);
+
+    @PostConstruct
+    void cleanupOrphanedRenderDirectories() {
+        Path tempRoot = Path.of(System.getProperty("java.io.tmpdir"));
+        Instant cutoff = Instant.now().minus(ORPHAN_TEMP_MAX_AGE);
+        try (Stream<Path> entries = Files.list(tempRoot)) {
+            entries.filter(Files::isDirectory)
+                    .filter(p -> p.getFileName().toString().startsWith("kidstoon_render_"))
+                    .forEach(dir -> {
+                        try {
+                            FileTime modified = Files.getLastModifiedTime(dir);
+                            if (modified.toInstant().isBefore(cutoff)) {
+                                deleteDirectoryQuietly(dir);
+                                log.info("Cleaned up stale render workspace directory: {}", dir);
+                            }
+                        } catch (Exception e) {
+                            log.warn("Failed cleaning stale render workspace {}: {}", dir, e.getMessage());
+                        }
+                    });
+        } catch (IOException e) {
+            log.warn("Failed scanning temp root {} for stale render directories: {}", tempRoot, e.getMessage());
+        }
+    }
+
+    private void deleteDirectoryQuietly(Path dir) {
+        if (dir == null || !Files.exists(dir)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                }
+            });
+        } catch (IOException ignored) {
+        }
+    }
 
     @RabbitListener(
             queues = PipelineQueues.QUEUE_RENDER,
@@ -161,34 +207,47 @@ public class RenderStageWorker {
             Path localMusicPath = workDir.resolve("music.wav");
             storageService.downloadToFile(musicAssetOpt.get().getS3Key(), localMusicPath);
 
-            // 2. Resolve / Download Scene Clips
-            List<Asset> clipAssets = assetRepository.findByJobIdAndType(job.getId(), AssetType.SCENE_CLIP);
+            // 2. Resolve / Download Scene Clips in deterministic sceneIndex order (fail closed on gaps)
+            int expectedSceneCount = scriptRoot.path("scenes").isArray() ? scriptRoot.path("scenes").size() : 0;
+            List<Asset> clipAssets = new ArrayList<>(assetRepository.findByJobIdAndType(job.getId(), AssetType.SCENE_CLIP));
+            clipAssets.sort(Comparator.comparingInt(a -> a.getSceneIndex() != null ? a.getSceneIndex() : Integer.MAX_VALUE));
+            if (clipAssets.isEmpty()) {
+                throw new KidsToonException(ErrorCode.RENDER_EXECUTION_FAILED, "No scene clips found for job " + job.getId());
+            }
             List<Path> localClipPaths = new ArrayList<>();
 
             for (Asset clipAsset : clipAssets) {
                 int sceneIndex = clipAsset.getSceneIndex() != null ? clipAsset.getSceneIndex() : 1;
                 Path localClip = workDir.resolve("scene_" + sceneIndex + ".mp4");
+                String metadataJson = clipAsset.getMetadataJson() != null ? clipAsset.getMetadataJson() : "";
 
-                if (clipAsset.getMetadataJson().contains("\"fallbackKenBurns\": true")) {
+                if (metadataJson.contains("\"fallbackKenBurns\": true") || metadataJson.contains("\"fallbackKenBurns\":true")) {
                     // Generate Ken Burns clip from master scene image
-                    Optional<Asset> imgAssetOpt = assetRepository.findFirstByJobIdAndTypeAndSceneIndex(
-                            job.getId(), AssetType.SCENE_IMAGE, sceneIndex
-                    );
-                    if (imgAssetOpt.isPresent()) {
-                        Path localImg = workDir.resolve("scene_" + sceneIndex + "_img.png");
-                        storageService.downloadToFile(imgAssetOpt.get().getS3Key(), localImg);
+                    Asset imgAsset = assetRepository.findFirstByJobIdAndTypeAndSceneIndex(
+                                    job.getId(), AssetType.SCENE_IMAGE, sceneIndex)
+                            .orElseThrow(() -> new KidsToonException(
+                                    ErrorCode.RENDER_EXECUTION_FAILED,
+                                    "Missing scene image for Ken Burns fallback on scene " + sceneIndex + " of job " + job.getId()));
+                    Path localImg = workDir.resolve("scene_" + sceneIndex + "_img.png");
+                    storageService.downloadToFile(imgAsset.getS3Key(), localImg);
 
-                        int sceneDuration = (int) Math.max(1, (clipAsset.getDurationMs() != null ? clipAsset.getDurationMs() / 1000 : 10));
-                        List<String> kbCmd = commandBuilder.buildKenBurnsClipCommand(localImg, sceneDuration, localClip);
-                        processExecutor.execute(kbCmd, Duration.ofMinutes(3));
-                    }
+                    int sceneDuration = (int) Math.max(1, (clipAsset.getDurationMs() != null ? clipAsset.getDurationMs() / 1000 : 10));
+                    List<String> kbCmd = commandBuilder.buildKenBurnsClipCommand(localImg, sceneDuration, localClip);
+                    processExecutor.execute(kbCmd, Duration.ofMinutes(3));
                 } else {
                     storageService.downloadToFile(clipAsset.getS3Key(), localClip);
                 }
 
-                if (Files.exists(localClip)) {
-                    localClipPaths.add(localClip);
+                if (!Files.exists(localClip)) {
+                    throw new KidsToonException(ErrorCode.RENDER_EXECUTION_FAILED,
+                            "Rendered/downloaded clip missing on disk for scene " + sceneIndex + " of job " + job.getId());
                 }
+                localClipPaths.add(localClip);
+            }
+
+            if (expectedSceneCount > 0 && localClipPaths.size() < expectedSceneCount) {
+                throw new KidsToonException(ErrorCode.RENDER_EXECUTION_FAILED,
+                        "Incomplete scene clips for job " + job.getId() + ": expected " + expectedSceneCount + ", got " + localClipPaths.size());
             }
 
             // 3. Generate Subtitles (ASS karaoke and SRT for YouTube)
@@ -243,8 +302,8 @@ public class RenderStageWorker {
                 );
                 processExecutor.execute(assembleCmd, Duration.ofMinutes(15));
 
-                // Verify with ffprobe
-                ffprobeVerifier.verifyRenderedVideo(renderedVideo, (int) (job.getDurationSec() * 0.7));
+                // Verify with ffprobe (>=95% of expected job duration)
+                ffprobeVerifier.verifyRenderedVideo(renderedVideo, job.getDurationSec());
 
                 if (format == VideoFormat.LANDSCAPE_16_9) {
                     master169Video = renderedVideo;
