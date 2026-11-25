@@ -19,9 +19,9 @@ spec:
     - type: rabbitmq
       metadata:
         protocol: amqp
-        queueName: q.render.jobs
+        queueName: pipeline.render
         mode: QueueLength
-        value: "2" # Scale up when > 2 jobs per worker are queued
+        value: "2"
       authenticationRef:
         name: keda-rabbitmq-trigger-auth
 ---

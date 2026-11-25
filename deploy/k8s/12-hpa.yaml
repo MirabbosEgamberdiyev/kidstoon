@@ -26,26 +26,3 @@ spec:
         target:
           type: Utilization
           averageUtilization: 80
----
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: kidstoon-render-worker-hpa
-  namespace: kidstoon
-  labels:
-    app.kubernetes.io/name: kidstoon-studio
-    app.kubernetes.io/component: render-worker
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: kidstoon-render-worker
-  minReplicas: 2
-  maxReplicas: 10
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70

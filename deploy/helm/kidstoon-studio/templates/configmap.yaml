@@ -7,6 +7,7 @@ metadata:
 data:
   SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfilesActive | quote }}
   SERVER_PORT: "8080"
+  MANAGEMENT_SERVER_PORT: "8081"
   DB_HOST: {{ .Values.config.dbHost | quote }}
   DB_PORT: {{ .Values.config.dbPort | quote }}
   DB_NAME: {{ .Values.config.dbName | quote }}

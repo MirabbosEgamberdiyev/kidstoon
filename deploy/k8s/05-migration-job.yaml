@@ -19,28 +19,36 @@ spec:
         app.kubernetes.io/name: kidstoon-studio
         app.kubernetes.io/component: migration
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: flyway
-          image: flyway/flyway:10.10.0-alpine
+          image: ghcr.io/kidstoon/kidstoon-app:1.0.0
           args:
-            - -url=jdbc:postgresql://postgres-service.kidstoon.svc.cluster.local:5432/kidstoon
-            - -user=kidstoon
-            - -password=$(DB_PASSWORD)
-            - -locations=filesystem:/flyway/sql
-            - -connectRetries=10
-            - migrate
-          env:
-            - name: DB_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: kidstoon-secrets
-                  key: DB_PASSWORD
+            - "--spring.main.web-application-type=none"
+            - "--spring.rabbitmq.listener.simple.auto-startup=false"
+            - "--spring.task.scheduling.enabled=false"
+            - "--kidstoon.startup.fail-on-insecure=false"
+          envFrom:
+            - configMapRef:
+                name: kidstoon-config
+            - secretRef:
+                name: kidstoon-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           volumeMounts:
-            - name: migration-sql
-              mountPath: /flyway/sql
-              readOnly: true
+            - name: tmp-dir
+              mountPath: /tmp
       volumes:
-        - name: migration-sql
-          configMap:
-            name: kidstoon-flyway-sql
+        - name: tmp-dir
+          emptyDir: {}

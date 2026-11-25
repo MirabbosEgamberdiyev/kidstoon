@@ -19,7 +19,7 @@ spec:
     - type: rabbitmq
       metadata:
         protocol: amqp
-        queueName: {{ .Values.renderWorker.keda.queueName | default "q.render.jobs" }}
+        queueName: {{ .Values.renderWorker.keda.queueName | default "pipeline.render" }}
         mode: QueueLength
         value: {{ .Values.renderWorker.keda.targetQueueLength | default "2" | quote }}
       authenticationRef:

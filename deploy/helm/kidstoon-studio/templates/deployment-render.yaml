@@ -24,15 +24,18 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: "/actuator/prometheus"
-        prometheus.io/port: "8080"
+        prometheus.io/port: "8081"
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
-      terminationGracePeriodSeconds: 180
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 900
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: render-worker
           image: "{{ .Values.renderWorker.image.repository }}:{{ .Values.renderWorker.image.tag }}"
@@ -44,9 +47,19 @@ spec:
                 name: {{ include "kidstoon-studio.fullname" . }}-secrets
           resources:
             {{- toYaml .Values.renderWorker.resources | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pgrep -f kidstoon-render-worker.jar > /dev/null"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pgrep -f kidstoon-render-worker.jar > /dev/null && test -w /tmp"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
           volumeMounts:
             - name: scratch-storage
-              mountPath: /tmp/kidstoon-renders
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -54,5 +67,5 @@ spec:
                 - ALL
       volumes:
         - name: scratch-storage
-          persistentVolumeClaim:
-            claimName: {{ include "kidstoon-studio.fullname" . }}-render-scratch-pvc
+          emptyDir:
+            sizeLimit: {{ .Values.renderWorker.scratchStorage.size | default "20Gi" }}

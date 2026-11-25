@@ -26,14 +26,17 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/path: "/actuator/prometheus"
-        prometheus.io/port: "8080"
+        prometheus.io/port: "8081"
     spec:
-      terminationGracePeriodSeconds: 180
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 900
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: render-worker
           image: ghcr.io/kidstoon/kidstoon-render-worker:1.0.0
@@ -50,9 +53,19 @@ spec:
             limits:
               cpu: "4000m"
               memory: "4Gi"
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pgrep -f kidstoon-render-worker.jar > /dev/null"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pgrep -f kidstoon-render-worker.jar > /dev/null && test -w /tmp"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
           volumeMounts:
             - name: scratch-storage
-              mountPath: /tmp/kidstoon-renders
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -60,5 +73,5 @@ spec:
                 - ALL
       volumes:
         - name: scratch-storage
-          persistentVolumeClaim:
-            claimName: kidstoon-render-scratch-pvc
+          emptyDir:
+            sizeLimit: 20Gi

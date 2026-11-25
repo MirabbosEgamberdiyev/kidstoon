@@ -15,6 +15,7 @@ spec:
   {{- end }}
   rules:
     {{- range .Values.ingress.hosts }}
+    {{- if ne .host "admin.kidstoon.uz" }}
     - host: {{ .host | quote }}
       http:
         paths:
@@ -28,4 +29,38 @@ spec:
                   number: {{ if eq .service "app" }}8080{{ else }}80{{ end }}
           {{- end }}
     {{- end }}
+    {{- end }}
+---
+{{- range .Values.ingress.hosts }}
+{{- if eq .host "admin.kidstoon.uz" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "kidstoon-studio.fullname" $ }}-admin-ingress
+  labels:
+    {{- include "kidstoon-studio.labels" $ | nindent 4 }}
+  annotations:
+    {{- toYaml $.Values.ingress.annotations | nindent 4 }}
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ $.Values.ingress.adminWhitelistSourceRange | default "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" | quote }}
+spec:
+  ingressClassName: {{ $.Values.ingress.className }}
+  {{- if $.Values.ingress.tls }}
+  tls:
+    {{- toYaml $.Values.ingress.tls | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "kidstoon-studio.fullname" $ }}-{{ .service }}
+                port:
+                  number: 80
+          {{- end }}
+{{- end }}
+{{- end }}
 {{- end }}

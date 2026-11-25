@@ -46,7 +46,7 @@ renderWorker:
       cpu: "4000m"
       memory: "4Gi"
   autoscaling:
-    enabled: true
+    enabled: false
     minReplicas: 2
     maxReplicas: 10
     targetCPUUtilizationPercentage: 70
@@ -56,9 +56,10 @@ renderWorker:
     maxReplicas: 20
     pollingInterval: 15
     cooldownPeriod: 300
-    queueName: "q.render.jobs"
+    queueName: "pipeline.render"
     targetQueueLength: "2"
   scratchStorage:
+    enabled: false
     size: 50Gi
     storageClass: standard
 
@@ -96,6 +97,7 @@ userUi:
 ingress:
   enabled: true
   className: "nginx"
+  adminWhitelistSourceRange: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32"
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
     nginx.ingress.kubernetes.io/proxy-body-size: "500m"
@@ -144,15 +146,17 @@ config:
   youtubeDailyQuotaLimit: 10000
   antiDuplicationGuard: true
 
-# Sensitive Secrets (Override via sealed secrets or CI/CD helm --set)
+# Sensitive Secrets — MUST be supplied via ExternalSecrets or CI/CD --set (no default literals)
 secrets:
-  dbPassword: "CHANGE_ME_PRODUCTION_POSTGRES_PASSWORD"
-  rabbitmqPassword: "CHANGE_ME_PRODUCTION_RABBITMQ_PASSWORD"
-  storageAccessKey: "CHANGE_ME_S3_ACCESS_KEY"
-  storageSecretKey: "CHANGE_ME_S3_SECRET_KEY"
-  jwtSecret: "CHANGE_ME_PRODUCTION_JWT_SECRET_SIGNING_KEY_MIN_32_CHARACTERS"
-  tokenEncryptionKey: "CHANGE_ME_PRODUCTION_AES_256_TOKEN_ENCRYPTION_KEY_HEX"
-  tokenEncryptionKeyId: "primary-prod-key-v1"
-  geminiApiKey: "CHANGE_ME_GEMINI_API_KEY"
-  googleClientId: "CHANGE_ME_GOOGLE_CLIENT_ID"
-  googleClientSecret: "CHANGE_ME_GOOGLE_CLIENT_SECRET"
+  externalSecretName: ""
+  dbPassword: ""
+  rabbitmqPassword: ""
+  rabbitmqUri: ""
+  storageAccessKey: ""
+  storageSecretKey: ""
+  jwtSecret: ""
+  tokenEncryptionKey: ""
+  tokenEncryptionKeyId: ""
+  geminiApiKey: ""
+  googleClientId: ""
+  googleClientSecret: ""

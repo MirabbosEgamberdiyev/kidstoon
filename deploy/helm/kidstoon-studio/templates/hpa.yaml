@@ -30,8 +30,8 @@ spec:
           averageUtilization: {{ .Values.app.autoscaling.targetMemoryUtilizationPercentage }}
     {{- end }}
 {{- end }}
----
 {{- if .Values.renderWorker.autoscaling.enabled }}
+---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

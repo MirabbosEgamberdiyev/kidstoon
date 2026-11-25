@@ -17,25 +17,42 @@ spec:
         {{- include "kidstoon-studio.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: admin-ui
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: admin-ui
           image: "{{ .Values.adminUi.image.repository }}:{{ .Values.adminUi.image.tag }}"
           imagePullPolicy: {{ .Values.adminUi.image.pullPolicy | default "IfNotPresent" }}
           ports:
             - name: http
-              containerPort: 80
+              containerPort: 8080
               protocol: TCP
+          env:
+            - name: BACKEND_UPSTREAM
+              value: "{{ include "kidstoon-studio.fullname" . }}-app:8080"
+            - name: NGINX_RESOLVER
+              value: "kube-dns.kube-system.svc.cluster.local"
           resources:
             {{- toYaml .Values.adminUi.resources | nindent 12 }}
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 80
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 15
           readinessProbe:
             httpGet:
               path: /healthz
-              port: 80
+              port: 8080
             initialDelaySeconds: 5
             periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
