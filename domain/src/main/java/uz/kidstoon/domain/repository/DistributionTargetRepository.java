@@ -20,6 +20,17 @@ public interface DistributionTargetRepository extends JpaRepository<Distribution
 
     Optional<DistributionTarget> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    @Query("""
+            SELECT t FROM DistributionTarget t
+            JOIN FETCH t.job j
+            LEFT JOIN FETCH j.tenant
+            JOIN FETCH t.tenant
+            JOIN FETCH t.channel c
+            JOIN FETCH c.account
+            WHERE t.id = :id
+            """)
+    Optional<DistributionTarget> findByIdWithAssociations(@Param("id") UUID id);
+
     List<DistributionTarget> findByTenantIdAndStatus(UUID tenantId, DistributionStatus status);
 
     List<DistributionTarget> findByJobId(UUID jobId);
