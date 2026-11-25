@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–8) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–9) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -115,11 +115,10 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - `CreateWizardPage` enum xaritasi (`LANDSCAPE_16_9`, `SHORTS_9_16`, `REQUIRE_APPROVAL`, `AUTO_PUBLISH`, `SCHEDULE`) va `POST /billing/quote` narx hisoblashiga o'tkazildi.
 - `user-ui` va `admin-ui` ga global `ErrorBoundary`, Vitest + React Testing Library testlari (`npm test`) va `admin-ui/vite.config.ts` `3001` port qo'shildi.
 
-**P0-12 ❌ [Ochiq — Stage 9/10] Hech bir deploy yo'li ishlamaydi**
-- `.github/workflows/deploy-production.yml:150-153` — "Build & Push" faqat `echo`; `:176` — `curl ... || echo "passed"` doim o'tadi; kubeconfig yo'q; CI muvaffaqiyati talab qilinmaydi; Helm `values.yaml:148-158` dagi `CHANGE_ME_...` secretlarni ishlatadi.
-- `user-ui/nginx.conf:36`, `admin-ui/nginx.conf:36` — `proxy_pass http://app:8080`, k8s servis nomi esa `kidstoon-app-service` → nginx startda yiqiladi; UI podlarida NetworkPolicy egress yo'q.
-- `deploy/k8s/` — user-ui/admin-ui uchun Deployment umuman yo'q (Service/Ingress mavjud bo'lmagan podlarni tanlaydi).
-- `ci.yml:83-97` — Dockerfile'lar `app/target/*.jar` va `dist/` ni COPY qiladi, lekin hech bir workflow ularni oldin yig'maydi.
+**P0-12 ⏳ [Stage 9 — manifest, Dockerfile, Nginx va CI/CD tuzatildi; jonli klaster/registry deploy tashqi muhitda tekshiriladi]**
+- `.github/workflows/deploy-production.yml` va `deploy-staging.yml` haqiqiy Maven + Vite build, `docker/build-push-action@v5` (barcha 4 ta imij), `azure/k8s-set-context@v4`, `helm upgrade --install --atomic`, `curl -fsS` smoke tekshiruv va rollback bilan yangilandi (`|| echo` olib tashlandi).
+- `deploy/helm/kidstoon-studio/values.yaml` va `templates/secret.yaml` dan `CHANGE_ME_...` standart secretlar olib tashlanib, `required` va `externalSecretName` qo'llandi; [16-ui-deployments.yaml](file:///d:/My-project/kidstoon-studio/deploy/k8s/16-ui-deployments.yaml), `service-ui.yaml`, `networkpolicy.yaml` (`53` DNS + `8080` core-api egress) va `BACKEND_UPSTREAM`/`NGINX_RESOLVER` qo'shildi.
+- `ci.yml` Maven (`./mvnw -B verify`), UI (`npm ci`, `lint`, `test`, `build`) artifactlarini yaratib, Docker imijlarini yig'ishga uzatadi. (Jonli cloud Kubernetes/container registry deploy ushbu lokal muhitda ishga tushirilmagan.)
 
 ### P1 — Yuqori
 
@@ -145,15 +144,15 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-18 ✅ | [Tuzatildi — Stage 5] `WebClientConfig` connect (5s), response/read/write (60s) timeout va 16 MB codec limiti bilan sozlandi; barcha `.block(Duration)` cheklangan va `ProviderHttpSupport` 429 (`Retry-After`) + 5xx retry qo'llaydi | `WebClientConfig.java`, `ProviderHttpSupport.java` |
 | P1-19 ✅ | [Tuzatildi — Stage 5] `KlingVideoProvider` `WebClient.create()` o'rniga injeksiya qilingan builder + `DataBufferUtils` stream-to-file va konfiguratsiya qilinadigan polling ishlatadi; xatolarda jimgina Ken Burns ga tushmaydi | `KlingVideoProvider.java`, `ProviderHttpSupport.java` |
 | P1-20 ✅ | [Tuzatildi — Stage 4] `RabbitMqTopologyConfig` `SimpleRabbitListenerContainerFactoryConfigurer` orqali `yml` sozlamalarini qo'llaydi; og'ir navbatlar (`clips`, `render`, `distribution`) uchun `heavyStageRabbitListenerContainerFactory` (`prefetch=1`) yaratildi | `RabbitMqTopologyConfig.java` |
-| P1-21 ❌ | KEDA `q.render.jobs` ni kuzatadi, haqiqiy navbat `pipeline.render`; HPA va KEDA bir Deployment uchun kurashadi | `deploy/k8s/13-keda-scaledobject.yaml:22`, `12-hpa.yaml` |
-| P1-22 ❌ | Render worker: probe yo'q; `sh -c` exec'siz → SIGTERM Java'ga yetmaydi; RWX PVC `standard` class'da Pending | `Dockerfile.render-worker:80`, `k8s/11`, `03-pvc.yaml` |
+| P1-21 ✅ | [Tuzatildi — Stage 9] KEDA `queueName: "pipeline.render"` ga o'tkazildi ([13-keda-scaledobject.yaml](file:///d:/My-project/kidstoon-studio/deploy/k8s/13-keda-scaledobject.yaml), Helm `scaledobject.yaml`); [12-hpa.yaml](file:///d:/My-project/kidstoon-studio/deploy/k8s/12-hpa.yaml) dan render-worker HPA olib tashlandi va `values.yaml` da `renderWorker.autoscaling.enabled: false` qilindi | `13-keda-scaledobject.yaml`, `12-hpa.yaml`, `helm` |
+| P1-22 ✅ | [Tuzatildi — Stage 9] [Dockerfile.render-worker](file:///d:/My-project/kidstoon-studio/deploy/Dockerfile.render-worker) JRE 21 + `exec java` + `pgrep` healthcheck ga o'tkazildi; [11-render-worker-deployment.yaml](file:///d:/My-project/kidstoon-studio/deploy/k8s/11-render-worker-deployment.yaml) va Helm `deployment-render.yaml` ga `livenessProbe`/`readinessProbe`, `terminationGracePeriodSeconds: 900`, `emptyDir` scratch (`sizeLimit: 20Gi`) va `seccompProfile: RuntimeDefault` qo'shildi; `03-pvc.yaml` olib tashlandi (Helm `pvc.yaml` standart o'chirildi) | `Dockerfile.render-worker`, `k8s/11`, `deployment-render.yaml`, `pvc.yaml` |
 | P1-23 ✅ | [Tuzatildi — Stage 8] `security-headers.conf` alohida ajratilib `server`, `/assets/` va `/index.html` bloklarida `include` qilindi; CSP (`frame-ancestors 'none'; object-src 'none'`), HSTS, `Permissions-Policy`, admin uchun `X-Frame-Options: DENY`, eskirgan `X-XSS-Protection` olib tashlandi; `client_max_body_size 500m`/`50m`, auth `limit_req_zone` va `8080` non-root port o'rnatildi | `user-ui/nginx.conf`, `admin-ui/nginx.conf`, `security-headers.conf` |
 | P1-24 ✅ | [Tuzatildi — Stage 8] `resolver ${NGINX_RESOLVER} valid=30s` va `set $backend_upstream "http://${BACKEND_UPSTREAM}"` (`/etc/nginx/templates/default.conf.template` orqali `envsubst`) joriy qilinib Docker/K8s DNS kesh muammosi hal qilindi | `user-ui/nginx.conf`, `admin-ui/nginx.conf`, `Dockerfile` |
 | P1-25 ✅ | Creator UI refresh tokeni localStorage'da; parallel 401'larda single-flight yo'q | `user-ui/src/api/client.ts:27-44,84-118` |
-| P1-26 ⏳ | Admin: muddati o'tgan tokenni refresh qilib bo'lmaydi, lekin amaldagisini abadiy uzaytirish mumkin (Stage 1 ✅: `HttpOnly` cookie + 8h mutlaq limit); Helm'da admin IP allowlist'siz ochiq (Stage 10 ❌) | `admin-ui/src/api/client.ts:103`, `StaffAuthController.java:53-61`, `helm/values.yaml:110` |
-| P1-27 ❌ | Compose: Postgres/Rabbit/Redis/MinIO/Grafana `0.0.0.0` ga ochiq, default parollar, `--web.enable-lifecycle` | `deploy/docker-compose.yml` |
-| P1-28 ❌ | Security scan hech narsani bloklamaydi (`|| true`, Trivy `exit-code` yo'q, `@master`) | `.github/workflows/security-scan.yml:48,67,99` |
-| P1-29 ❌ | Alertmanager yo'q; alert qoidalari kodda mavjud bo'lmagan metrikalarga va `kidstoon\..*` navbat nomlariga tayanadi | `deploy/monitoring/prometheus/*` |
+| P1-26 ✅ | [Tuzatildi — Stage 1 ✅ / Stage 9 ✅] Admin refresh `HttpOnly` cookie + 8h mutlaq limit bilan cheklandi; Helm [ingress.yaml](file:///d:/My-project/kidstoon-studio/deploy/helm/kidstoon-studio/templates/ingress.yaml) da `admin.kidstoon.uz` uchun `adminWhitelistSourceRange` majburiy qo'llandi | `admin-ui/src/api/client.ts`, `StaffAuthController.java`, `helm/ingress.yaml` |
+| P1-27 ✅ | [Tuzatildi — Stage 9] [docker-compose.yml](file:///d:/My-project/kidstoon-studio/deploy/docker-compose.yml) barcha portlarni `127.0.0.1` ga bog'ladi, `--web.enable-lifecycle` olib tashlandi, `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` `admin/admin` o'rniga qo'yildi, `app` va `render-worker` ga CPU/RAM limitlari berildi | `deploy/docker-compose.yml` |
+| P1-28 ✅ | [Tuzatildi — Stage 9] [security-scan.yml](file:///d:/My-project/kidstoon-studio/.github/workflows/security-scan.yml) da `|| true` olib tashlandi, Semgrep `1.95.0` (`--error`) va Trivy `0.28.0` (`exit-code: '1'`, `@master` emas) pin qilindi, `npm audit --audit-level=high` qo'shildi | `.github/workflows/security-scan.yml` |
+| P1-29 ✅ | [Tuzatildi — Stage 9] [alertmanager.yml](file:///d:/My-project/kidstoon-studio/deploy/monitoring/alertmanager/alertmanager.yml) va `alertmanager:9093` Compose/Prometheus integratsiyasi qo'shildi; [alert_rules.yml](file:///d:/My-project/kidstoon-studio/deploy/monitoring/prometheus/alert_rules.yml) haqiqiy `kidstoon_provider_errors_total`, `kidstoon_jobs_by_status`, `kidstoon_stage_duration_seconds_count` va `pipeline\..*` navbat nomlariga moslandi | `deploy/monitoring/*` |
 
 ---
 
@@ -173,9 +172,9 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - **API key scope'lari** hech qayerda tekshirilmaydi; Telegram webhook `X-Telegram-Bot-Api-Secret-Token`siz.
 - **SSE tiketlari** xotirada → bir nechta instansiyada ishlamaydi. `ROLE_ADMIN` hech qachon berilmaydi → Admin controllerlariga yetib bo'lmaydi.
 - **Bitta a'zoning erasure so'rovi butun tenantni suspend qiladi** (`ComplianceController.java:209-230`).
-- **DevOps:** logback ikki profil mos kelganda har bir qator ikki marta yoziladi; MDC'da `actorEmail` (PII); compose'da resource limit yo'q; migration job app Flyway bilan poyga qiladi va mavjud bo'lmagan ConfigMap'ga havola qiladi; app'da startupProbe yo'q; `configuration-snippet` annotatsiyasi yangi ingress-nginx'da o'chirilgan.
-- **Frontend:** ⏳ [Stage 7] Global `ErrorBoundary` va Vitest + Testing Library unit testlari (`user-ui` 6, `admin-ui` 2) qo‘shildi, mock fallbacklar tozalandi; `npm ci` lockfile'ga o'tkazilishi Stage 8–9 CI/Docker bosqichida yakunlanadi.
-- **MinIO healthcheck** `curl` ishlatadi, yangi imijlarda curl yo'q ⚠️ → butun compose stack ishga tushmasligi mumkin.
+- **DevOps:** ✅ [Tuzatildi — Stage 9] [logback-spring.xml](file:///d:/My-project/kidstoon-studio/app/src/main/resources/logback-spring.xml) profillari o'zaro istisno qilindi (`!docker & !prod & !kubernetes`), `scan="false"` o'rnatildi va `actorEmail` PII o'rniga `requestId`/`tenantId` qoldirildi; Compose resource limitlari, app `startupProbe`, `readOnlyRootFilesystem`, K8s/Helm `8081` management portlari, `05-migration-job.yaml` va `ingress-nginx` (snipetsiz) tuzatildi.
+- **Frontend:** ⏳ [Stage 7/9] Global `ErrorBoundary`, Vitest + Testing Library unit testlari (`user-ui` 6, `admin-ui` 2) qo'shildi, mock fallbacklar tozalandi; `ci.yml` da `npm ci` + `lint` + `test` + `build` ulandi.
+- **MinIO healthcheck:** ✅ [Tuzatildi — Stage 9] `curl` yoki `mc ready local` fallback qo'shildi (`deploy/docker-compose.yml`).
 
 ### P3
 - Argon2 `defaultsForSpringSecurity_v5_8` (m=16MiB) — OWASP bo'yicha m≥19MiB tavsiya.
@@ -183,7 +182,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - ✅ [Stage 6] ASS subtitrlarda `\`, `{`, `}` va qator uzilishlari `SubtitleGenerator.escapeAssText` orqali escape qilindi.
 - ⏳ `QuotaManager` birinchi-insert poygasi `ON CONFLICT DO NOTHING` bilan tuzatildi ✅ [Stage 6]; `QuotaResetJob` `10_000` ni hardcode qiladi ❌.
 - ✅ [Stage 6] `S3StorageServiceImpl` presigned URL keshi LRU `1000` yozuv bilan cheklandi; `deletePrefix` va `cleanupIntermediates` `continuationToken` orqali paginatsiya qiladi va 1000 tadan paketlab o'chiradi.
-- `Dockerfile.mc` checksum'siz `mc` yuklaydi; imijlar va Actions SHA bo'yicha emas, tag bo'yicha pin qilingan; render imiji JRE o'rniga JDK.
+- ✅ [Stage 9] [Dockerfile.mc](file:///d:/My-project/kidstoon-studio/deploy/Dockerfile.mc) pin qilingan `minio/mc:RELEASE.2024-05-09T17-04-24Z` dan multi-stage nusxa oladi; [Dockerfile.render-worker](file:///d:/My-project/kidstoon-studio/deploy/Dockerfile.render-worker) JRE 21 ga o'tdi; CI actionlar versiyaga pin qilindi.
 - `.env.example` prod'ga ko'chirib qo'yish mumkin bo'lgan qiymatlar bilan; `listen [::]:80` IPv6 o'chirilgan hostlarda yiqiladi.
 
 ---
