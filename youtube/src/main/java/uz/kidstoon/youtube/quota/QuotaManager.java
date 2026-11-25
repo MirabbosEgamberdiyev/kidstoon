@@ -11,6 +11,7 @@ import uz.kidstoon.domain.repository.QuotaUsageRepository;
 import uz.kidstoon.youtube.config.YouTubeProperties;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -24,10 +25,13 @@ public class QuotaManager {
      * Atomically checks and reserves quota units for a specific API method call under pessimistic write lock.
      * Returns true if quota is reserved, false if reservation would exceed the project daily limit.
      */
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean reserveQuota(String gcpProjectId, String apiMethod) {
         int cost = getMethodCost(apiMethod);
         LocalDate todayPt = TimeUtils.getPacificToday();
+        int dailyLimit = properties.getQuota().getDailyLimitPerProject();
+
+        quotaUsageRepository.insertIfAbsent(UUID.randomUUID(), gcpProjectId, todayPt, dailyLimit);
 
         QuotaUsage quotaUsage = quotaUsageRepository.findByProjectIdAndDateWithLock(gcpProjectId, todayPt)
                 .orElseGet(() -> {
@@ -35,7 +39,7 @@ public class QuotaManager {
                             .gcpProjectId(gcpProjectId)
                             .usageDatePt(todayPt)
                             .unitsUsed(0)
-                            .unitsLimit(properties.getQuota().getDailyLimitPerProject())
+                            .unitsLimit(dailyLimit)
                             .build();
                     return quotaUsageRepository.save(created);
                 });

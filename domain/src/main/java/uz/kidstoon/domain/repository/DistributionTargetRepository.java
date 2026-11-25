@@ -1,6 +1,7 @@
 package uz.kidstoon.domain.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -55,6 +56,14 @@ public interface DistributionTargetRepository extends JpaRepository<Distribution
 
     @Query("SELECT t FROM DistributionTarget t WHERE t.status = 'SCHEDULED' AND t.publishAt <= :now")
     List<DistributionTarget> findReadyForScheduledPublish(@Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE DistributionTarget t SET t.status = :newStatus WHERE t.id = :id AND t.status = :expectedStatus")
+    int claimTargetStatus(
+            @Param("id") UUID id,
+            @Param("expectedStatus") DistributionStatus expectedStatus,
+            @Param("newStatus") DistributionStatus newStatus
+    );
 
     @Query("SELECT COUNT(t) FROM DistributionTarget t WHERE t.channel.id = :channelId AND t.status IN ('PUBLISHED', 'SCHEDULED') AND t.createdAt >= :since")
     long countUploadsSince(@Param("channelId") UUID channelId, @Param("since") Instant since);

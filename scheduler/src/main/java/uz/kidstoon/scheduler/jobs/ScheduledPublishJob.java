@@ -32,7 +32,7 @@ public class ScheduledPublishJob {
     private final JobStateMachine jobStateMachine;
 
     @Scheduled(fixedRateString = "${kidstoon.scheduler.publish-poll-ms:60000}")
-    @SchedulerLock(name = "ScheduledPublishJob", lockAtLeastFor = "PT20S", lockAtMostFor = "PT50S")
+    @SchedulerLock(name = "ScheduledPublishJob", lockAtLeastFor = "PT20S", lockAtMostFor = "PT10M")
     @Transactional
     public void publishScheduledVideos() {
         Instant now = Instant.now();
@@ -45,6 +45,12 @@ public class ScheduledPublishJob {
         log.info("Found {} scheduled distribution targets due for publishing at {}", dueTargets.size(), now);
 
         for (DistributionTarget target : dueTargets) {
+            int claimed = targetRepository.claimTargetStatus(
+                    target.getId(), DistributionStatus.SCHEDULED, DistributionStatus.UPLOADING);
+            if (claimed == 0) {
+                log.debug("Target {} was already claimed by another scheduler worker; skipping", target.getId());
+                continue;
+            }
             try {
                 if (target.getYoutubeVideoId() != null && !target.getYoutubeVideoId().isBlank()) {
                     // Video is already uploaded as private; flip privacy status to public
@@ -65,6 +71,8 @@ public class ScheduledPublishJob {
                 } else {
                     // Video not yet uploaded; trigger distribution worker to upload and publish
                     log.info("Triggering distribution upload for scheduled target {}", target.getId());
+                    target.setStatus(DistributionStatus.QUEUED);
+                    targetRepository.save(target);
                     outboxService.publishEvent(
                             "DistributionTriggerEvent",
                             target.getId().toString(),
@@ -84,6 +92,7 @@ public class ScheduledPublishJob {
 
             } catch (Exception e) {
                 log.error("Failed to publish scheduled target {}: {}", target.getId(), e.getMessage(), e);
+                target.setStatus(DistributionStatus.SCHEDULED);
                 target.setLastError(e.getMessage());
                 targetRepository.save(target);
             }

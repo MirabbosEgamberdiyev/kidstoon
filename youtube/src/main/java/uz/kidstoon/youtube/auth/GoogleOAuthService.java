@@ -2,15 +2,18 @@ package uz.kidstoon.youtube.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
+import reactor.netty.http.client.HttpClient;
 import uz.kidstoon.common.enums.TokenStatus;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
@@ -30,15 +33,17 @@ import uz.kidstoon.youtube.vault.TokenVaultService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class GoogleOAuthService {
 
     private final YouTubeProperties properties;
@@ -48,11 +53,54 @@ public class GoogleOAuthService {
     private final OAuthTokenRepository tokenRepository;
     private final YouTubeChannelRepository channelRepository;
     private final ObjectMapper objectMapper;
+    private final WebClient webClient;
 
-    private static final String AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
-    private static final String TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-    private static final String CHANNELS_ENDPOINT = "https://www.googleapis.com/youtube/v3/channels";
-    private static final String REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+    private record CachedAccessToken(String token, Instant expiresAt) {}
+    private final Map<UUID, CachedAccessToken> accessTokenCache = new ConcurrentHashMap<>();
+
+    private String authEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
+    private String tokenEndpoint = "https://oauth2.googleapis.com/token";
+    private String userinfoEndpoint = "https://openidconnect.googleapis.com/v1/userinfo";
+    private String channelsEndpoint = "https://www.googleapis.com/youtube/v3/channels";
+    private String revokeEndpoint = "https://oauth2.googleapis.com/revoke";
+
+    @Autowired
+    public GoogleOAuthService(
+            YouTubeProperties properties,
+            TokenVaultService tokenVault,
+            YouTubeAccountRepository accountRepository,
+            TenantRepository tenantRepository,
+            OAuthTokenRepository tokenRepository,
+            YouTubeChannelRepository channelRepository,
+            ObjectMapper objectMapper,
+            WebClient.Builder webClientBuilder
+    ) {
+        this.properties = properties;
+        this.tokenVault = tokenVault;
+        this.accountRepository = accountRepository;
+        this.tenantRepository = tenantRepository;
+        this.tokenRepository = tokenRepository;
+        this.channelRepository = channelRepository;
+        this.objectMapper = objectMapper;
+        HttpClient httpClient = HttpClient.create()
+                .responseTimeout(Duration.ofSeconds(30));
+        this.webClient = (webClientBuilder != null ? webClientBuilder : WebClient.builder())
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
+    public GoogleOAuthService(
+            YouTubeProperties properties,
+            TokenVaultService tokenVault,
+            YouTubeAccountRepository accountRepository,
+            TenantRepository tenantRepository,
+            OAuthTokenRepository tokenRepository,
+            YouTubeChannelRepository channelRepository,
+            ObjectMapper objectMapper
+    ) {
+        this(properties, tokenVault, accountRepository, tenantRepository, tokenRepository,
+                channelRepository, objectMapper, WebClient.builder());
+    }
 
     public static final List<String> REQUIRED_SCOPES = List.of(
             "https://www.googleapis.com/auth/youtube.upload",
@@ -90,7 +138,7 @@ public class GoogleOAuthService {
      * Constructs the Google OAuth 2.0 authorization URL with PKCE parameters.
      */
     public String buildAuthorizationUrl(String state, String codeChallenge) {
-        return UriComponentsBuilder.fromHttpUrl(AUTH_ENDPOINT)
+        return UriComponentsBuilder.fromHttpUrl(authEndpoint)
                 .queryParam("client_id", properties.getClientId())
                 .queryParam("redirect_uri", properties.getRedirectUri())
                 .queryParam("response_type", "code")
@@ -113,10 +161,8 @@ public class GoogleOAuthService {
         log.info("Exchanging authorization code for Google tokens");
 
         try {
-            WebClient webClient = WebClient.create();
-
             String tokenResponse = webClient.post()
-                    .uri(TOKEN_ENDPOINT)
+                    .uri(tokenEndpoint)
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(BodyInserters.fromFormData("code", code)
                             .with("client_id", properties.getClientId())
@@ -126,7 +172,7 @@ public class GoogleOAuthService {
                             .with("code_verifier", codeVerifier))
                     .retrieve()
                     .bodyToMono(String.class)
-                    .block();
+                    .block(Duration.ofSeconds(30));
 
             JsonNode tokenNode = objectMapper.readTree(tokenResponse);
             String accessToken = tokenNode.path("access_token").asText();
@@ -135,11 +181,11 @@ public class GoogleOAuthService {
 
             // Fetch user info from Google userinfo endpoint
             String userInfoResponse = webClient.get()
-                    .uri("https://openidconnect.googleapis.com/v1/userinfo")
+                    .uri(userinfoEndpoint)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .block();
+                    .block(Duration.ofSeconds(30));
 
             JsonNode userNode = objectMapper.readTree(userInfoResponse);
             String googleSub = userNode.path("sub").asText();
@@ -195,6 +241,13 @@ public class GoogleOAuthService {
      * Refreshes access token proactively using the encrypted refresh token from vault.
      */
     public String getFreshAccessToken(YouTubeAccount account) {
+        if (account.getId() != null) {
+            CachedAccessToken cached = accessTokenCache.get(account.getId());
+            if (cached != null && cached.expiresAt().isAfter(Instant.now().plusSeconds(60))) {
+                return cached.token();
+            }
+        }
+
         OAuthToken tokenEntity = tokenRepository.findByAccountId(account.getId())
                 .orElseThrow(() -> new KidsToonException(ErrorCode.YT_INVALID_GRANT, "No OAuth token record found"));
 
@@ -205,8 +258,8 @@ public class GoogleOAuthService {
         );
 
         try {
-            String response = WebClient.create().post()
-                    .uri(TOKEN_ENDPOINT)
+            String response = webClient.post()
+                    .uri(tokenEndpoint)
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(BodyInserters.fromFormData("client_id", properties.getClientId())
                             .with("client_secret", properties.getClientSecret())
@@ -214,22 +267,55 @@ public class GoogleOAuthService {
                             .with("grant_type", "refresh_token"))
                     .retrieve()
                     .bodyToMono(String.class)
-                    .block();
+                    .block(Duration.ofSeconds(30));
 
             JsonNode node = objectMapper.readTree(response);
             String newAccessToken = node.path("access_token").asText();
             int expiresIn = node.path("expires_in").asInt(3600);
 
-            tokenEntity.setAccessTokenExpiresAt(Instant.now().plusSeconds(expiresIn));
+            Instant expiresAt = Instant.now().plusSeconds(expiresIn);
+            tokenEntity.setAccessTokenExpiresAt(expiresAt);
             tokenRepository.save(tokenEntity);
 
+            if (account.getId() != null && newAccessToken != null && !newAccessToken.isBlank()) {
+                accessTokenCache.put(account.getId(), new CachedAccessToken(newAccessToken, expiresAt));
+            }
             return newAccessToken;
 
+        } catch (WebClientResponseException wcre) {
+            String errorCode = extractOAuthErrorCode(wcre.getResponseBodyAsString());
+            if (wcre.getStatusCode().value() == 400
+                    && ("invalid_grant".equalsIgnoreCase(errorCode) || "invalid_client".equalsIgnoreCase(errorCode))) {
+                log.error("OAuth refresh rejected with permanent {} (HTTP 400) for account {}; marking NEEDS_RECONNECT",
+                        errorCode, account.getId());
+                if (account.getId() != null) {
+                    accessTokenCache.remove(account.getId());
+                }
+                account.setTokenStatus(TokenStatus.NEEDS_RECONNECT);
+                accountRepository.save(account);
+                throw new KidsToonException(ErrorCode.YT_INVALID_GRANT,
+                        "Refresh token expired or revoked. Reconnection required.", wcre);
+            }
+            log.warn("Transient OAuth error (HTTP {}, error={}) refreshing token for account {}; keeping account VALID for retry",
+                    wcre.getStatusCode().value(), errorCode, account.getId());
+            throw new KidsToonException(ErrorCode.NETWORK_TIMEOUT,
+                    "Transient Google OAuth token refresh failure (HTTP " + wcre.getStatusCode().value() + ")", wcre);
         } catch (Exception e) {
-            log.error("Failed to refresh access token for account {}", account.getId(), e);
-            account.setTokenStatus(TokenStatus.NEEDS_RECONNECT);
-            accountRepository.save(account);
-            throw new KidsToonException(ErrorCode.YT_INVALID_GRANT, "Refresh token expired or revoked. Reconnection required.", e);
+            log.warn("Network or parse error refreshing access token for account {}; keeping account status unchanged",
+                    account.getId(), e);
+            throw new KidsToonException(ErrorCode.NETWORK_TIMEOUT,
+                    "Transient error refreshing Google OAuth token: " + e.getMessage(), e);
+        }
+    }
+
+    private String extractOAuthErrorCode(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        try {
+            return objectMapper.readTree(body).path("error").asText("");
+        } catch (Exception ignored) {
+            return "";
         }
     }
 
@@ -238,12 +324,12 @@ public class GoogleOAuthService {
      */
     public List<YouTubeChannel> discoverAndSyncChannels(String accessToken, YouTubeAccount account) {
         try {
-            String response = WebClient.create().get()
-                    .uri(CHANNELS_ENDPOINT + "?part=snippet,status,contentDetails&mine=true")
+            String response = webClient.get()
+                    .uri(channelsEndpoint + "?part=snippet,status,contentDetails&mine=true")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .block();
+                    .block(Duration.ofSeconds(30));
 
             JsonNode root = objectMapper.readTree(response);
             JsonNode items = root.path("items");
@@ -286,6 +372,9 @@ public class GoogleOAuthService {
      */
     @Transactional
     public void disconnectAccount(YouTubeAccount account) {
+        if (account.getId() != null) {
+            accessTokenCache.remove(account.getId());
+        }
         tokenRepository.findByAccountId(account.getId()).ifPresent(tokenEntity -> {
             try {
                 String refreshToken = tokenVault.decrypt(
@@ -293,11 +382,13 @@ public class GoogleOAuthService {
                         tokenEntity.getIv(),
                         tokenEntity.getKeyId()
                 );
-                WebClient.create().post()
-                        .uri(REVOKE_ENDPOINT + "?token=" + refreshToken)
+                webClient.post()
+                        .uri(revokeEndpoint)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .body(BodyInserters.fromFormData("token", refreshToken))
                         .retrieve()
                         .toBodilessEntity()
-                        .block();
+                        .block(Duration.ofSeconds(15));
             } catch (Exception e) {
                 log.warn("Error revoking token at Google endpoint: {}", e.getMessage());
             }
