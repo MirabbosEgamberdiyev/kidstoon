@@ -108,7 +108,12 @@ public class ClickShopService {
         }
 
         // 3. Validate Amount
-        BigDecimal requestAmount = new BigDecimal(amountStr);
+        BigDecimal requestAmount;
+        try {
+            requestAmount = new BigDecimal(amountStr);
+        } catch (Exception e) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_INCORRECT_AMOUNT, "Invalid amount format");
+        }
         if (order.getAmount().compareTo(requestAmount) != 0) {
             log.warn("Click Prepare amount mismatch: order={}, request={}", order.getAmount(), requestAmount);
             return createResponse(clickTransId, merchantTransId, null, ERROR_INCORRECT_AMOUNT, "Incorrect amount");
@@ -168,14 +173,40 @@ public class ClickShopService {
             return createResponse(clickTransId, merchantTransId, null, ERROR_ORDER_NOT_FOUND, "Order not found");
         }
 
-        int incomingError = errorStr != null ? Integer.parseInt(errorStr) : 0;
+        int incomingError;
+        try {
+            incomingError = errorStr != null ? Integer.parseInt(errorStr) : 0;
+        } catch (NumberFormatException e) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_REQUEST_ERROR, "Invalid error code");
+        }
+
+        if (order.getStatus() == PaymentOrderStatus.CANCELLED) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_TRANSACTION_CANCELLED, "Transaction cancelled");
+        }
+
         if (incomingError < 0) {
+            if (order.getStatus() == PaymentOrderStatus.PERFORMED) {
+                log.warn("Click incoming error < 0 ignored on already performed order {}", order.getId());
+                return createResponse(clickTransId, merchantTransId, null, ERROR_ALREADY_PAID, "Already paid");
+            }
             log.warn("Click incoming error < 0 for order {}: error={}", order.getId(), incomingError);
             order.setStatus(PaymentOrderStatus.CANCELLED);
             order.setCancelReason(incomingError);
             order.setCancelTime(Instant.now());
             paymentOrderRepository.save(order);
             return createResponse(clickTransId, merchantTransId, null, ERROR_TRANSACTION_CANCELLED, "Cancelled by Click");
+        }
+
+        // Validate amount before performing
+        BigDecimal requestAmount;
+        try {
+            requestAmount = new BigDecimal(amountStr);
+        } catch (Exception e) {
+            return createResponse(clickTransId, merchantTransId, null, ERROR_INCORRECT_AMOUNT, "Invalid amount format");
+        }
+        if (order.getAmount().compareTo(requestAmount) != 0) {
+            log.warn("Click Complete amount mismatch: order={}, request={}", order.getAmount(), requestAmount);
+            return createResponse(clickTransId, merchantTransId, null, ERROR_INCORRECT_AMOUNT, "Incorrect amount");
         }
 
         // Idempotency: if already performed, return success

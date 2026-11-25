@@ -19,6 +19,7 @@ import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.repository.PaymentOrderRepository;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,11 +78,22 @@ class StripePaymentTest {
     @DisplayName("Should verify valid HMAC-SHA256 Stripe signature")
     void testValidSignature() {
         String payload = "{\"id\":\"evt_123\",\"type\":\"test\"}";
-        String timestamp = "1612345678";
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         String sigHeader = stripePaymentService.computeSignature(payload, timestamp, webhookSecret);
 
         boolean isValid = stripePaymentService.verifySignature(payload, sigHeader, webhookSecret);
         assertThat(isValid).isTrue();
+    }
+
+    @Test
+    @DisplayName("P1-8: Should reject stale Stripe webhook timestamp beyond 300s tolerance")
+    void testStaleTimestampRejected() {
+        String payload = "{\"id\":\"evt_old\",\"type\":\"checkout.session.completed\"}";
+        String staleTimestamp = String.valueOf(Instant.now().minusSeconds(600).getEpochSecond());
+        String sigHeader = stripePaymentService.computeSignature(payload, staleTimestamp, webhookSecret);
+
+        boolean isValid = stripePaymentService.verifySignature(payload, sigHeader, webhookSecret);
+        assertThat(isValid).isFalse();
     }
 
     @Test
@@ -103,7 +115,7 @@ class StripePaymentTest {
                 "{\"id\":\"evt_checkout_123\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_test_session\",\"client_reference_id\":\"%s\"}}}",
                 orderId
         );
-        String timestamp = "1612345678";
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         String sigHeader = stripePaymentService.computeSignature(payload, timestamp, webhookSecret);
 
         Map<String, Object> resp = stripePaymentService.handleWebhook(payload, sigHeader);
@@ -119,5 +131,24 @@ class StripePaymentTest {
                 any(),
                 eq(order.getId())
         );
+    }
+
+    @Test
+    @DisplayName("P1-8: checkout.session.completed must NOT resurrect a CANCELLED order")
+    void testCheckoutSessionCompletedDoesNotResurrectCancelledOrder() {
+        order.setStatus(PaymentOrderStatus.CANCELLED);
+        when(paymentOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        String payload = String.format(
+                "{\"id\":\"evt_checkout_456\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_cancelled\",\"client_reference_id\":\"%s\"}}}",
+                orderId
+        );
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
+        String sigHeader = stripePaymentService.computeSignature(payload, timestamp, webhookSecret);
+
+        stripePaymentService.handleWebhook(payload, sigHeader);
+
+        assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.CANCELLED);
+        org.mockito.Mockito.verifyNoInteractions(creditService);
     }
 }

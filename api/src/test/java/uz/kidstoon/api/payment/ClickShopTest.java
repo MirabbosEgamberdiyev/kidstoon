@@ -155,4 +155,69 @@ class ClickShopTest {
                 eq(order.getId())
         );
     }
+
+    @Test
+    @DisplayName("P1-8: Complete must NOT resurrect a CANCELLED order or grant credits")
+    void testCompleteCancelledOrderRejected() {
+        order.setStatus(PaymentOrderStatus.CANCELLED);
+        when(paymentOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        String clickTransId = "888124";
+        String serviceId = "555";
+        String merchantTransId = orderId.toString();
+        String merchantPrepareId = "12345";
+        String amount = "150000.00";
+        String action = "1";
+        String signTime = "2026-11-23 12:10:00";
+        String signString = clickShopService.md5(clickTransId + serviceId + secretKey + merchantTransId + merchantPrepareId + amount + action + signTime);
+
+        Map<String, String> params = new HashMap<>();
+        params.put("click_trans_id", clickTransId);
+        params.put("service_id", serviceId);
+        params.put("merchant_trans_id", merchantTransId);
+        params.put("merchant_prepare_id", merchantPrepareId);
+        params.put("amount", amount);
+        params.put("action", action);
+        params.put("sign_time", signTime);
+        params.put("sign_string", signString);
+        params.put("error", "0");
+
+        Map<String, Object> resp = clickShopService.handleComplete(params);
+
+        assertThat(resp.get("error")).isEqualTo(ClickShopService.ERROR_TRANSACTION_CANCELLED);
+        assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.CANCELLED);
+        org.mockito.Mockito.verifyNoInteractions(creditService);
+    }
+
+    @Test
+    @DisplayName("P1-8: Complete rejects mismatched amount before marking order PERFORMED")
+    void testCompleteWrongAmountRejected() {
+        when(paymentOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        String clickTransId = "888125";
+        String serviceId = "555";
+        String merchantTransId = orderId.toString();
+        String merchantPrepareId = "12345";
+        String amount = "100.00";
+        String action = "1";
+        String signTime = "2026-11-23 12:10:00";
+        String signString = clickShopService.md5(clickTransId + serviceId + secretKey + merchantTransId + merchantPrepareId + amount + action + signTime);
+
+        Map<String, String> params = new HashMap<>();
+        params.put("click_trans_id", clickTransId);
+        params.put("service_id", serviceId);
+        params.put("merchant_trans_id", merchantTransId);
+        params.put("merchant_prepare_id", merchantPrepareId);
+        params.put("amount", amount);
+        params.put("action", action);
+        params.put("sign_time", signTime);
+        params.put("sign_string", signString);
+        params.put("error", "0");
+
+        Map<String, Object> resp = clickShopService.handleComplete(params);
+
+        assertThat(resp.get("error")).isEqualTo(ClickShopService.ERROR_INCORRECT_AMOUNT);
+        assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.PENDING);
+        org.mockito.Mockito.verifyNoInteractions(creditService);
+    }
 }

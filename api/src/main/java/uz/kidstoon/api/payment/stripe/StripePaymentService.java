@@ -28,13 +28,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StripePaymentService {
 
+    public static final long TIMESTAMP_TOLERANCE_SECONDS = 300L;
+
     private final PaymentProperties paymentProperties;
     private final PaymentOrderRepository paymentOrderRepository;
     private final CreditService creditService;
     private final ObjectMapper objectMapper;
 
     /**
-     * Verifies Stripe webhook HMAC-SHA256 signature against header.
+     * Verifies Stripe webhook HMAC-SHA256 signature against header and enforces 5-minute replay tolerance.
      */
     public boolean verifySignature(String payload, String sigHeader, String secret) {
         if (sigHeader == null || secret == null || secret.isBlank() || payload == null) {
@@ -58,6 +60,14 @@ public class StripePaymentService {
             }
 
             if (timestamp == null || signature == null) {
+                return false;
+            }
+
+            long tsSeconds = Long.parseLong(timestamp);
+            long nowSeconds = Instant.now().getEpochSecond();
+            if (Math.abs(nowSeconds - tsSeconds) > TIMESTAMP_TOLERANCE_SECONDS) {
+                log.warn("Stripe webhook timestamp outside {}s tolerance window (ts={}, now={})",
+                        TIMESTAMP_TOLERANCE_SECONDS, tsSeconds, nowSeconds);
                 return false;
             }
 
@@ -164,6 +174,12 @@ public class StripePaymentService {
 
         if (order.getStatus() == PaymentOrderStatus.PERFORMED) {
             log.info("Stripe order {} already performed (idempotent skip)", orderId);
+            return;
+        }
+
+        if (order.getStatus() != PaymentOrderStatus.PENDING) {
+            log.warn("Ignoring Stripe checkout.session.completed for non-pending order {} (status={})",
+                    orderId, order.getStatus());
             return;
         }
 

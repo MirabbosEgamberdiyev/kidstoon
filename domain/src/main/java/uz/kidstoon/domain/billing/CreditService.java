@@ -153,6 +153,44 @@ public class CreditService {
                 amount, tenantId, reason, account.getBalance());
     }
 
+    /**
+     * Revokes previously purchased/granted credits when an upstream payment is cancelled or refunded.
+     * Fails closed with {@link ErrorCode#INSUFFICIENT_CREDITS} if credits have already been spent.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void revokeCredits(UUID tenantId, UUID paymentId, long amount, String reason) {
+        if (amount <= 0) {
+            return;
+        }
+
+        CreditAccount account = creditAccountRepository.findByTenantIdWithLock(tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Credit account not found for tenant: " + tenantId));
+
+        if (account.getBalance() < amount) {
+            throw new KidsToonException(
+                    ErrorCode.INSUFFICIENT_CREDITS,
+                    "Cannot revoke " + amount + " credits: remaining balance is only " + account.getBalance()
+            );
+        }
+
+        account.setBalance(account.getBalance() - amount);
+        account.setLifetimeGranted(Math.max(0L, account.getLifetimeGranted() - amount));
+        creditAccountRepository.save(account);
+
+        recordLedgerEntry(
+                account.getTenant(),
+                -amount,
+                account.getBalance(),
+                CreditLedgerReason.ADMIN_ADJUST,
+                null,
+                paymentId,
+                reason != null ? reason : "Revoked " + amount + " credits for payment " + paymentId
+        );
+
+        log.info("Revoked {} credits from tenant {} for payment {}. New balance: {}",
+                amount, tenantId, paymentId, account.getBalance());
+    }
+
     private void recordLedgerEntry(Tenant tenant, Long delta, Long balanceAfter, CreditLedgerReason reason, UUID jobId, UUID paymentId, String description) {
         String prevHash = creditLedgerRepository.findFirstByTenantIdOrderByCreatedAtDesc(tenant.getId())
                 .map(CreditLedger::getRecordHash)

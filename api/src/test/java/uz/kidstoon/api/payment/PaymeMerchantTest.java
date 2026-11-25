@@ -13,6 +13,8 @@ import uz.kidstoon.api.payment.config.PaymentProperties;
 import uz.kidstoon.api.payment.payme.PaymeMerchantService;
 import uz.kidstoon.common.enums.PaymentOrderStatus;
 import uz.kidstoon.common.enums.PaymentProviderType;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.billing.CreditService;
 import uz.kidstoon.domain.entity.PaymentOrder;
 import uz.kidstoon.domain.entity.Tenant;
@@ -184,5 +186,53 @@ class PaymeMerchantTest {
         Map<?, ?> result = (Map<?, ?>) resp.get("result");
         assertThat(result.get("state")).isEqualTo(-1);
         assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("P1-8: CancelTransaction on STATE_DONE revokes previously granted credits")
+    void testCancelPerformedTransactionRevokesCredits() {
+        order.setState(PaymeMerchantService.STATE_DONE);
+        order.setStatus(PaymentOrderStatus.PERFORMED);
+        order.setProvider(PaymentProviderType.PAYME);
+        order.setExternalTransactionId("payme_trans_done_1");
+        when(paymentOrderRepository.findByProviderAndExternalTransactionId(PaymentProviderType.PAYME, "payme_trans_done_1"))
+                .thenReturn(Optional.of(order));
+
+        String body = "{\"method\":\"CancelTransaction\",\"id\":5,\"params\":{\"id\":\"payme_trans_done_1\",\"reason\":5}}";
+
+        Map<String, Object> resp = paymeService.handleRequest(body, validAuthHeader);
+
+        assertThat(resp).containsKey("result");
+        Map<?, ?> result = (Map<?, ?>) resp.get("result");
+        assertThat(result.get("state")).isEqualTo(PaymeMerchantService.STATE_CANCELED_AFTER_COMPLETE);
+        assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.CANCELLED);
+        verify(creditService).revokeCredits(
+                eq(tenant.getId()),
+                eq(order.getId()),
+                eq(300L),
+                any()
+        );
+    }
+
+    @Test
+    @DisplayName("P1-8: CancelTransaction on STATE_DONE fails with -31008 when credits already spent")
+    void testCancelPerformedTransactionRejectedWhenCreditsConsumed() {
+        order.setState(PaymeMerchantService.STATE_DONE);
+        order.setStatus(PaymentOrderStatus.PERFORMED);
+        order.setProvider(PaymentProviderType.PAYME);
+        order.setExternalTransactionId("payme_trans_done_2");
+        when(paymentOrderRepository.findByProviderAndExternalTransactionId(PaymentProviderType.PAYME, "payme_trans_done_2"))
+                .thenReturn(Optional.of(order));
+        org.mockito.Mockito.doThrow(new KidsToonException(ErrorCode.INSUFFICIENT_CREDITS, "Credits already spent"))
+                .when(creditService).revokeCredits(eq(tenant.getId()), eq(order.getId()), eq(300L), any());
+
+        String body = "{\"method\":\"CancelTransaction\",\"id\":6,\"params\":{\"id\":\"payme_trans_done_2\",\"reason\":5}}";
+
+        Map<String, Object> resp = paymeService.handleRequest(body, validAuthHeader);
+
+        assertThat(resp).containsKey("error");
+        Map<?, ?> error = (Map<?, ?>) resp.get("error");
+        assertThat(error.get("code")).isEqualTo(PaymeMerchantService.ERROR_UNABLE_TO_PERFORM_OPERATION);
+        assertThat(order.getStatus()).isEqualTo(PaymentOrderStatus.PERFORMED);
     }
 }

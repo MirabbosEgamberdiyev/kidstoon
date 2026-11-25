@@ -10,6 +10,7 @@ import uz.kidstoon.api.payment.config.PaymentProperties;
 import uz.kidstoon.common.enums.CreditLedgerReason;
 import uz.kidstoon.common.enums.PaymentOrderStatus;
 import uz.kidstoon.common.enums.PaymentProviderType;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.billing.CreditService;
 import uz.kidstoon.domain.entity.PaymentOrder;
 import uz.kidstoon.domain.repository.PaymentOrderRepository;
@@ -261,14 +262,28 @@ public class PaymeMerchantService {
             order.setCancelTime(Instant.now());
             paymentOrderRepository.save(order);
         } else if (order.getState() == STATE_DONE) {
+            try {
+                creditService.revokeCredits(
+                        order.getTenant().getId(),
+                        order.getId(),
+                        order.getCreditsAmount(),
+                        "Payme transaction cancelled (reason=" + reason + ")"
+                );
+            } catch (KidsToonException ex) {
+                log.warn("Cannot cancel Payme order {}: {}", order.getId(), ex.getMessage());
+                throw new PaymeRpcException(ERROR_UNABLE_TO_PERFORM_OPERATION, "Cannot cancel transaction: " + ex.getMessage());
+            }
+
             order.setState(STATE_CANCELED_AFTER_COMPLETE);
             order.setStatus(PaymentOrderStatus.CANCELLED);
             order.setCancelReason(reason);
             order.setCancelTime(Instant.now());
             paymentOrderRepository.save(order);
 
-            // Deduct previously granted credits
-            log.warn("Payme order {} cancelled after performance, adjusting credits", order.getId());
+            log.warn("Payme order {} cancelled after performance and {} credits revoked", order.getId(), order.getCreditsAmount());
+        } else if (order.getState() == STATE_CANCELED || order.getState() == STATE_CANCELED_AFTER_COMPLETE) {
+            // Idempotent cancel response
+            log.debug("Payme order {} already cancelled (state={})", order.getId(), order.getState());
         }
 
         return Map.of(
@@ -297,11 +312,12 @@ public class PaymeMerchantService {
         long from = params.has("from") ? params.get("from").asLong() : 0;
         long to = params.has("to") ? params.get("to").asLong() : Instant.now().toEpochMilli();
 
-        // Query transactions within time window
-        List<PaymentOrder> orders = paymentOrderRepository.findAll().stream()
-                .filter(o -> o.getProvider() == PaymentProviderType.PAYME && o.getExternalTransactionId() != null)
-                .filter(o -> getCreatedEpochMilli(o) >= from && getCreatedEpochMilli(o) <= to)
-                .toList();
+        List<PaymentOrder> orders = paymentOrderRepository
+                .findByProviderAndExternalTransactionIdIsNotNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+                        PaymentProviderType.PAYME,
+                        Instant.ofEpochMilli(from),
+                        Instant.ofEpochMilli(to)
+                );
 
         List<Map<String, Object>> transactions = orders.stream().map(o -> {
             Map<String, Object> item = new HashMap<>();

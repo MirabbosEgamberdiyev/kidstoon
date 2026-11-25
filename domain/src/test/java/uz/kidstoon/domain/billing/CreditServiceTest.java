@@ -202,4 +202,41 @@ class CreditServiceTest {
                 .isInstanceOf(KidsToonException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PROMO_CODE_ALREADY_USED);
     }
+
+    @Test
+    @DisplayName("P1-8: revokeCredits decrements balance and records negative ADMIN_ADJUST ledger entry")
+    void testRevokeCreditsSuccess() {
+        UUID paymentId = UUID.randomUUID();
+        creditAccount.setBalance(400L);
+        creditAccount.setLifetimeGranted(400L);
+        when(creditAccountRepository.findByTenantIdWithLock(tenantId)).thenReturn(Optional.of(creditAccount));
+
+        creditService.revokeCredits(tenantId, paymentId, 300L, "Payme payment cancelled");
+
+        assertThat(creditAccount.getBalance()).isEqualTo(100L);
+        assertThat(creditAccount.getLifetimeGranted()).isEqualTo(100L);
+
+        ArgumentCaptor<CreditLedger> ledgerCaptor = ArgumentCaptor.forClass(CreditLedger.class);
+        verify(creditLedgerRepository).save(ledgerCaptor.capture());
+
+        CreditLedger ledger = ledgerCaptor.getValue();
+        assertThat(ledger.getDelta()).isEqualTo(-300L);
+        assertThat(ledger.getBalanceAfter()).isEqualTo(100L);
+        assertThat(ledger.getReason()).isEqualTo(CreditLedgerReason.ADMIN_ADJUST);
+        assertThat(ledger.getPaymentId()).isEqualTo(paymentId);
+    }
+
+    @Test
+    @DisplayName("P1-8: revokeCredits fails closed with INSUFFICIENT_CREDITS when credits already spent")
+    void testRevokeCreditsInsufficientBalance() {
+        UUID paymentId = UUID.randomUUID();
+        creditAccount.setBalance(50L);
+        when(creditAccountRepository.findByTenantIdWithLock(tenantId)).thenReturn(Optional.of(creditAccount));
+
+        assertThatThrownBy(() -> creditService.revokeCredits(tenantId, paymentId, 300L, "Payme payment cancelled"))
+                .isInstanceOf(KidsToonException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INSUFFICIENT_CREDITS);
+
+        assertThat(creditAccount.getBalance()).isEqualTo(50L);
+    }
 }
