@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–7) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–8) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -125,7 +125,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 
 | # | Muammo | Joy |
 |---|---|---|
-| P1-1 ⏳ | Job progress/SSE va `/actuator/**` autentifikatsiyasiz; `health show-details: always`, prometheus internetga ochiq *(Stage 2 SSE auth + DB bir martalik `sse_ticket` ✅ / Stage 11 actuator/prometheus ❌)* | `SecurityConfig.java`, `application.yml:82-90` |
+| P1-1 ✅ | [Tuzatildi — Stage 2 SSE auth ✅ / Stage 8 Actuator & Swagger ✅] DB bir martalik `sse_ticket` joriy qilindi; faqat `/actuator/health`, `liveness`, `readiness` ochiq qoldirildi (`show-details: when-authorized`), `/actuator/**` va `/v3/api-docs/**` / `/swagger-ui/**` `STAFF` roliga yopildi; [application-prod.yml](file:///d:/My-project/kidstoon-studio/app/src/main/resources/application-prod.yml) da `management.server.port=8081` va Swagger o'chirildi | `SecurityConfig.java`, `application.yml`, `application-prod.yml` |
 | P1-2 ✅ | Account lockout va refresh-reuse detection ishlamaydi — `RuntimeException` throw qilinganda saqlangan hisoblagich rollback bo'ladi | `AuthService.java:127-136`, `RefreshTokenService.java:73-78` |
 | P1-3 ✅ | MFA tiketi access token sifatida qabul qilinadi (bir xil kalit, `typ` claim yo'q) — faqat parol bilan kirish | `AuthService.java:316`, `JwtAuthFilter` |
 | P1-4 ✅ | MFA: secret va recovery kodlarni klient tanlaydi; ochiq matnda saqlanadi; TOTP replay; urinishlar limiti yo'q | `AuthService.java:256-267`, `UserAccount.java:66-72` |
@@ -147,8 +147,8 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-20 ✅ | [Tuzatildi — Stage 4] `RabbitMqTopologyConfig` `SimpleRabbitListenerContainerFactoryConfigurer` orqali `yml` sozlamalarini qo'llaydi; og'ir navbatlar (`clips`, `render`, `distribution`) uchun `heavyStageRabbitListenerContainerFactory` (`prefetch=1`) yaratildi | `RabbitMqTopologyConfig.java` |
 | P1-21 ❌ | KEDA `q.render.jobs` ni kuzatadi, haqiqiy navbat `pipeline.render`; HPA va KEDA bir Deployment uchun kurashadi | `deploy/k8s/13-keda-scaledobject.yaml:22`, `12-hpa.yaml` |
 | P1-22 ❌ | Render worker: probe yo'q; `sh -c` exec'siz → SIGTERM Java'ga yetmaydi; RWX PVC `standard` class'da Pending | `Dockerfile.render-worker:80`, `k8s/11`, `03-pvc.yaml` |
-| P1-23 ❌ | nginx: location ichidagi `add_header` meros headerlarni o'chiradi → `index.html` X-Frame-Options'siz; CSP/HSTS yo'q; `client_max_body_size` 1m | `user-ui/nginx.conf:28-32`, `admin-ui/nginx.conf` |
-| P1-24 ❌ | Docker DNS keshlash: statik `proxy_pass` → `app` qayta yaratilganda 502 | `nginx.conf:36` |
+| P1-23 ✅ | [Tuzatildi — Stage 8] `security-headers.conf` alohida ajratilib `server`, `/assets/` va `/index.html` bloklarida `include` qilindi; CSP (`frame-ancestors 'none'; object-src 'none'`), HSTS, `Permissions-Policy`, admin uchun `X-Frame-Options: DENY`, eskirgan `X-XSS-Protection` olib tashlandi; `client_max_body_size 500m`/`50m`, auth `limit_req_zone` va `8080` non-root port o'rnatildi | `user-ui/nginx.conf`, `admin-ui/nginx.conf`, `security-headers.conf` |
+| P1-24 ✅ | [Tuzatildi — Stage 8] `resolver ${NGINX_RESOLVER} valid=30s` va `set $backend_upstream "http://${BACKEND_UPSTREAM}"` (`/etc/nginx/templates/default.conf.template` orqali `envsubst`) joriy qilinib Docker/K8s DNS kesh muammosi hal qilindi | `user-ui/nginx.conf`, `admin-ui/nginx.conf`, `Dockerfile` |
 | P1-25 ✅ | Creator UI refresh tokeni localStorage'da; parallel 401'larda single-flight yo'q | `user-ui/src/api/client.ts:27-44,84-118` |
 | P1-26 ⏳ | Admin: muddati o'tgan tokenni refresh qilib bo'lmaydi, lekin amaldagisini abadiy uzaytirish mumkin (Stage 1 ✅: `HttpOnly` cookie + 8h mutlaq limit); Helm'da admin IP allowlist'siz ochiq (Stage 10 ❌) | `admin-ui/src/api/client.ts:103`, `StaffAuthController.java:53-61`, `helm/values.yaml:110` |
 | P1-27 ❌ | Compose: Postgres/Rabbit/Redis/MinIO/Grafana `0.0.0.0` ga ochiq, default parollar, `--web.enable-lifecycle` | `deploy/docker-compose.yml` |
@@ -167,7 +167,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - **Render:** ✅ [Tuzatildi — Stage 6] `RenderStageWorker` sahnalarni `sceneIndex` bo'yicha tartiblaydi, klip/rasm yetishmasa fail-closed to'xtaydi va startda eski `kidstoon_render_*` kataloglarni tozalaydi.
 - **Scheduler:** ✅ [Tuzatildi — Stage 6] `ScheduledPublishJob` `lockAtMostFor=PT10M` va atomik `claimTargetStatus` bilan himoyalandi (`Scheduler` pool sozlamasi avvalroq qo'shilgan).
 - **Token vault:** `TokenVaultService.java:47` hardcode default kalit; bo'sh kalit → har bootda tasodifiy kalit; noma'lum `keyId` primary'ga jimgina fallback; AAD yo'q.
-- **Rate limiting:** `RateLimitingFilter` JWT filtridan oldin ishlaydi (faqat IP bo'yicha); `X-Forwarded-For` soxtalashtiriladi; map'lar cheksiz o'sadi; `/auth/signup`, `/auth/mfa/verify`, `/staff/auth/*` qamrab olinmagan. Redis ulanmagan → per-pod.
+- **Rate limiting:** ⏳ [Stage 8] `RateLimitingFilter` `JwtAuthFilter` dan keyin ishlaydi (`TenantContextHolder` userId/tenantId kaliti bilan); raw `X-Forwarded-For` faqat ishonchli ichki proxylardan qabul qilinadi (`server.forward-headers-strategy: native`); bucket maplari LRU `20_000` ga cheklangan (`WebhookService` SSRF `SsrfValidator` bilan yopildi ✅); Redis distributed bucket ixtiyoriy keyingi bosqichda.
 - **Migratsiyalar:** immutability triggerlari tenant/job o'chirishni bloklaydi (`ON DELETE SET NULL` = UPDATE → trigger raise; V5:131, V9:31) → GDPR purge yiqiladi. Audit hash zanjiri saqlanmaydigan `Instant.now()` ni o'z ichiga oladi → tekshirib bo'lmaydi.
 - **GlobalExceptionHandler:** `HttpMessageNotReadable`, `MethodArgumentTypeMismatch`, `ObjectOptimisticLockingFailure`, `DataIntegrityViolation`, `NoResourceFound` → 500; `AuthenticationEntryPoint` yo'q (401 o'rniga 403); signup email enumeration.
 - **API key scope'lari** hech qayerda tekshirilmaydi; Telegram webhook `X-Telegram-Bot-Api-Secret-Token`siz.
