@@ -15,6 +15,7 @@ import uz.kidstoon.common.tenant.TenantContext;
 import uz.kidstoon.common.tenant.TenantContextHolder;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.UUID;
 
 /**
@@ -115,14 +116,36 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
+        String remoteAddr = request.getRemoteAddr();
+        if (isTrustedInternalProxy(remoteAddr)) {
+            String xForwardedFor = request.getHeader("X-Forwarded-For");
+            if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+                String[] hops = xForwardedFor.split(",");
+                for (int i = hops.length - 1; i >= 0; i--) {
+                    String candidate = hops[i].trim();
+                    if (!candidate.isEmpty() && !isTrustedInternalProxy(candidate)) {
+                        return candidate;
+                    }
+                }
+                return hops[0].trim();
+            }
+            String xRealIp = request.getHeader("X-Real-IP");
+            if (xRealIp != null && !xRealIp.isBlank()) {
+                return xRealIp.trim();
+            }
         }
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp.trim();
+        return remoteAddr;
+    }
+
+    private boolean isTrustedInternalProxy(String ip) {
+        if (ip == null || ip.isBlank()) {
+            return false;
         }
-        return request.getRemoteAddr();
+        try {
+            InetAddress addr = InetAddress.getByName(ip.trim());
+            return addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress();
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

@@ -277,6 +277,28 @@ class RoleMatrixAndRbacMockMvcIT {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("P1-1: Actuator metrics and Swagger docs require STAFF role while liveness/readiness stay open without leaking details")
+    void testActuatorAndSwaggerRequireStaffAuth() throws Exception {
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk());
+
+        MvcResult healthRes = mockMvc.perform(get("/actuator/health"))
+                .andReturn();
+        assertThat(healthRes.getResponse().getStatus()).isIn(200, 503);
+        assertThat(healthRes.getResponse().getContentAsString()).doesNotContain("components");
+
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/actuator/metrics")
+                        .header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+    }
+
     private Stream<Arguments> roleMatrixCases() {
         UUID fakeId = UUID.randomUUID();
         String seriesBody = "{\"title\":\"RBAC Series\",\"description\":\"Test\"}";

@@ -1,21 +1,23 @@
 package uz.kidstoon.api.webhook;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.CreateWebhookRequest;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.WebhookDeliveryResponse;
 import uz.kidstoon.api.dto.WebhookAndApiKeyDtos.WebhookResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.security.SsrfValidator;
 import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.entity.WebhookDeliveryAttempt;
 import uz.kidstoon.domain.entity.WebhookSubscription;
@@ -35,23 +37,53 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class WebhookService {
 
     private final WebhookSubscriptionRepository subscriptionRepository;
     private final WebhookDeliveryAttemptRepository deliveryRepository;
     private final TenantRepository tenantRepository;
     private final ObjectMapper objectMapper;
+    private final SsrfValidator ssrfValidator;
+    private final WebClient webClient;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired
+    public WebhookService(
+            WebhookSubscriptionRepository subscriptionRepository,
+            WebhookDeliveryAttemptRepository deliveryRepository,
+            TenantRepository tenantRepository,
+            ObjectMapper objectMapper,
+            SsrfValidator ssrfValidator,
+            WebClient.Builder webClientBuilder
+    ) {
+        this.subscriptionRepository = subscriptionRepository;
+        this.deliveryRepository = deliveryRepository;
+        this.tenantRepository = tenantRepository;
+        this.objectMapper = objectMapper;
+        this.ssrfValidator = ssrfValidator != null ? ssrfValidator : new SsrfValidator();
+        HttpClient httpClient = HttpClient.create()
+                .responseTimeout(Duration.ofSeconds(10));
+        this.webClient = (webClientBuilder != null ? webClientBuilder : WebClient.builder())
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
+    public WebhookService(
+            WebhookSubscriptionRepository subscriptionRepository,
+            WebhookDeliveryAttemptRepository deliveryRepository,
+            TenantRepository tenantRepository,
+            ObjectMapper objectMapper
+    ) {
+        this(subscriptionRepository, deliveryRepository, tenantRepository, objectMapper,
+                new SsrfValidator(), WebClient.builder());
+    }
 
     @Transactional
     public WebhookResponse createSubscription(UUID tenantId, CreateWebhookRequest request) {
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Tenant not found: " + tenantId));
 
-        if (request.getUrl() == null || !request.getUrl().startsWith("http")) {
-            throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "Valid HTTP/HTTPS webhook URL is required");
-        }
+        ssrfValidator.validateSafeUrl(request.getUrl());
 
         byte[] secretBytes = new byte[32];
         secureRandom.nextBytes(secretBytes);
@@ -157,20 +189,27 @@ public class WebhookService {
         boolean success = false;
 
         try {
-            ClientResponse response = WebClient.create().post()
+            ssrfValidator.validateSafeUrl(sub.getUrl());
+            record DeliveryHttpResult(int code, String body) {}
+            DeliveryHttpResult res = webClient.post()
                     .uri(sub.getUrl())
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .header("X-KidsToon-Event", eventType)
                     .header("X-KidsToon-Delivery", deliveryId)
                     .header("X-KidsToon-Signature", "sha256=" + signature)
                     .bodyValue(jsonPayload)
-                    .exchange()
+                    .exchangeToMono(resp -> {
+                        int code = resp.statusCode().value();
+                        return resp.bodyToMono(String.class)
+                                .defaultIfEmpty("")
+                                .map(body -> new DeliveryHttpResult(code, body));
+                    })
                     .block(Duration.ofSeconds(10));
 
-            if (response != null) {
-                statusCode = response.statusCode().value();
-                responseBody = response.bodyToMono(String.class).block(Duration.ofSeconds(5));
-                success = response.statusCode().is2xxSuccessful();
+            if (res != null) {
+                statusCode = res.code();
+                responseBody = res.body();
+                success = res.code() >= 200 && res.code() < 300;
             }
         } catch (Exception e) {
             log.warn("Webhook delivery failed for subscription {}: {}", sub.getId(), e.getMessage());
