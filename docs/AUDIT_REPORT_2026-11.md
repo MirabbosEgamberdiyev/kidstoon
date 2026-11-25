@@ -79,7 +79,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - `domain/.../db/migration/V11__seed_default_staff_user.sql:27-56` — `staff@` va `admin@kidstoon.uz`, parol izohda ochiq yozilgan, `mfa_secret = NULL`.
 - `StaffService.java:79` — `mfaSecret == null` bo'lsa TOTP o'tkazib yuboriladi.
 
-**P0-4 ⏳ [Qisman — Stage 1 secretlar ✅ / Stage 3 callbacklar ❌] To'lov callbacklari soxtalashtiriladi**
+**P0-4 ✅ [Tuzatildi — Stage 1 secretlar ✅ / Stage 3 callback yo'llari ✅] To'lov callbacklari soxtalashtiriladi**
 - `api/.../payment/config/PaymentProperties.java:19,27,33` — `payme_test_secret_key`, `click_test_secret_key`, `whsec_mock` default qiymatlari; validator tekshirmaydi.
 - **Ssenariy:** `Authorization: Basic Paycom:payme_test_secret_key` bilan `PerformTransaction` → bepul kreditlar.
 - Qo'shimcha: `SecurityConfig.java:73` — `/api/v1/payments/**` to'liq `permitAll` (faqat webhook yo'llari bo'lishi kerak).
@@ -134,7 +134,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-5 ✅ | Staff impersonation: istalgan staff JWT + `X-Tenant-Id` header → tenant almashadi, audit yo'q, VIEWER cheklovi o'qilmaydi | `JwtAuthFilter.java:58-70` |
 | P1-6 ✅ | Staff audit log noto'g'ri odamga yoziladi — principal null, "jadvaldagi birinchi staff"ga fallback | `StaffBillingController.java:225-233` |
 | P1-7 ✅ | Refresh suspended/o'chirilgan/tenantdan chiqarilgan foydalanuvchiga 30 kungacha VIEWER kirish beradi | `AuthService.java:116,208-209` |
-| P1-8 ❌ | To'lov nomuvofiqliklari: Payme cancel kreditlarni qaytarib olmaydi; Click/Stripe CANCELLED buyurtmani tiriltiradi; Stripe'da timestamp tolerance yo'q | `PaymeMerchantService.java:256`, `ClickShopService.java:150`, `StripePaymentService.java:146` |
+| P1-8 ✅ | [Tuzatildi — Stage 3] Payme cancel kreditlarni qaytaradi (`CreditService.revokeCredits`), `GetStatement` range queryga o'tdi; Click/Stripe `CANCELLED` buyurtmani tiriltirmaydi va summani tekshiradi; Stripe 300s timestamp tolerance | `PaymeMerchantService.java`, `ClickShopService.java`, `StripePaymentService.java` |
 | P1-9 ⏳ | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi *(Stage 2 RabbitMQ `tenantId` & AOP kontekst ✅ / Stage 5 provayder & byudjet ❌)* | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
 | P1-10 ✅ | Controllerlar JPA entity qaytaradi (`TenantController`, `StaffAdminController` DTO'ga o'tkazildi, secretlarga `@JsonIgnore` qo'yildi) | `TenantController.java`, `StaffAdminController.java` |
 | P1-11 ❌ | Parallel stage'lar state machine bilan to'qnashadi (MUSIC CHARACTERS'dan oldin tugasa → exception → cheksiz retry) | `JobStateMachine.java:59-69`, `MusicStageWorker.java:140` |
