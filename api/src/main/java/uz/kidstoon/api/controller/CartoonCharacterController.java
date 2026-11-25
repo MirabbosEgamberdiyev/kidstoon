@@ -136,7 +136,7 @@ public class CartoonCharacterController {
         String assetUrl = null;
         if (character.getReferenceAsset() != null) {
             try {
-                assetUrl = storageService.generatePresignedUrl(character.getReferenceAsset().getS3Key(), Duration.ofHours(2));
+                assetUrl = storageService.generatePresignedUrl(character.getReferenceAsset().getS3Key(), Duration.ofMinutes(15));
             } catch (Exception ignored) {
             }
         }

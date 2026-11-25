@@ -60,7 +60,7 @@ public class AssetController {
     private AssetResponse toAssetResponse(Asset asset) {
         String presignedUrl = null;
         try {
-            presignedUrl = storageService.generatePresignedUrl(asset.getS3Key(), Duration.ofHours(2));
+            presignedUrl = storageService.generatePresignedUrl(asset.getS3Key(), Duration.ofMinutes(15));
         } catch (Exception e) {
             log.warn("Could not generate presigned URL for asset {}: {}", asset.getId(), e.getMessage());
         }

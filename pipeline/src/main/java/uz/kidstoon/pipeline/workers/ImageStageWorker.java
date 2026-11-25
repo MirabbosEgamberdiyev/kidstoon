@@ -33,6 +33,7 @@ import uz.kidstoon.providers.image.ImageProvider;
 import uz.kidstoon.providers.llm.LlmProvider;
 import uz.kidstoon.providers.model.ImageGenerationResult;
 import uz.kidstoon.providers.model.ImagePromptRequest;
+import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 import uz.kidstoon.providers.model.VisionQcResult;
 import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
@@ -137,12 +138,17 @@ public class ImageStageWorker {
                         finalImageBytes = bestResult.getImageBytes();
                     }
 
-                    // Save image to S3
-                    String s3Key = String.format("jobs/%s/scenes/scene_%d_master.png", job.getId(), sceneIndex);
+                    // Save image to S3 under tenant-scoped prefix
+                    String s3Key = TenantStorageKeyResolver.buildKey(
+                            job.getTenant().getId(),
+                            "jobs/" + job.getId() + "/scenes",
+                            "scene_" + sceneIndex + "_master.png"
+                    );
                     StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, finalImageBytes, "image/png");
 
                     // Save Asset record
                     Asset sceneAsset = Asset.builder()
+                            .tenant(job.getTenant())
                             .job(job)
                             .type(AssetType.SCENE_IMAGE)
                             .sceneIndex(sceneIndex)

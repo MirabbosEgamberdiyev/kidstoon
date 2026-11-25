@@ -62,4 +62,15 @@ class TenantStorageKeyResolverTest {
                 .isInstanceOf(KidsToonException.class)
                 .hasMessageContaining("not authorized for tenant " + tenantB);
     }
+
+    @Test
+    @DisplayName("P1-17: Should reject non-tenant legacy storage keys such as jobs/...")
+    void shouldRejectNonTenantPrefixKeys() {
+        UUID tenantA = UUID.randomUUID();
+
+        assertThatThrownBy(() -> TenantStorageKeyResolver.validateOwnership("jobs/job-1/renders/final.mp4", tenantA))
+                .isInstanceOf(KidsToonException.class);
+        assertThatThrownBy(() -> TenantStorageKeyResolver.validateOwnership(null, tenantA))
+                .isInstanceOf(KidsToonException.class);
+    }
 }

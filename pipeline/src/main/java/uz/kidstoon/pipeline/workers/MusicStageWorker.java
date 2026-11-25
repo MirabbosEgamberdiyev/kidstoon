@@ -33,6 +33,7 @@ import uz.kidstoon.pipeline.config.RabbitMqTopologyConfig;
 import uz.kidstoon.providers.model.MusicGenerationResult;
 import uz.kidstoon.providers.model.MusicPromptRequest;
 import uz.kidstoon.providers.music.MusicProvider;
+import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
 
@@ -120,11 +121,16 @@ public class MusicStageWorker {
                 job.setDurationSec((int) Math.round(actualSec));
             }
 
-            // Save audio to S3
-            String s3Key = String.format("jobs/%s/audio/music_master.wav", job.getId());
+            // Save audio to S3 under tenant-scoped prefix
+            String s3Key = TenantStorageKeyResolver.buildKey(
+                    job.getTenant().getId(),
+                    "jobs/" + job.getId() + "/audio",
+                    "music_master.wav"
+            );
             StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, result.getAudioBytes(), result.getMimeType());
 
             Asset musicAsset = Asset.builder()
+                    .tenant(job.getTenant())
                     .job(job)
                     .type(AssetType.MUSIC)
                     .s3Key(metadata.getS3Key())

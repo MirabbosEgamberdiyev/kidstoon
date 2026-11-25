@@ -33,6 +33,7 @@ import uz.kidstoon.pipeline.config.RabbitMqTopologyConfig;
 import uz.kidstoon.providers.image.ImageProvider;
 import uz.kidstoon.providers.model.ImageGenerationResult;
 import uz.kidstoon.providers.model.ImagePromptRequest;
+import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
 
@@ -135,12 +136,17 @@ public class CharacterStageWorker {
                     ImageGenerationResult imageResult = imageProvider.generateImage(imageRequest);
                     totalCost = totalCost.add(imageResult.getCostUsd() != null ? imageResult.getCostUsd() : BigDecimal.ZERO);
 
-                    // Save to S3
-                    String s3Key = String.format("jobs/%s/characters/%s_sheet.png", job.getId(), charName.replaceAll("\\s+", "_"));
+                    // Save to S3 under tenant-scoped prefix
+                    String s3Key = TenantStorageKeyResolver.buildKey(
+                            job.getTenant().getId(),
+                            "jobs/" + job.getId() + "/characters",
+                            charName.replaceAll("\\s+", "_") + "_sheet.png"
+                    );
                     StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, imageResult.getImageBytes(), "image/png");
 
                     // Save Asset record
                     Asset asset = Asset.builder()
+                            .tenant(job.getTenant())
                             .job(job)
                             .type(AssetType.CHARACTER_SHEET)
                             .s3Key(metadata.getS3Key())
@@ -157,6 +163,7 @@ public class CharacterStageWorker {
                     // Link or create character entity
                     if (characterEntity == null && job.getSeries() != null) {
                         characterEntity = CartoonCharacter.builder()
+                                .tenant(job.getTenant())
                                 .series(job.getSeries())
                                 .name(charName)
                                 .visualDescriptionEn(visualDesc)

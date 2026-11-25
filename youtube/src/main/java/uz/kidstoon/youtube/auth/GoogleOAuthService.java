@@ -14,11 +14,14 @@ import org.springframework.web.util.UriComponentsBuilder;
 import uz.kidstoon.common.enums.TokenStatus;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.AppUser;
 import uz.kidstoon.domain.entity.OAuthToken;
+import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.entity.YouTubeAccount;
 import uz.kidstoon.domain.entity.YouTubeChannel;
 import uz.kidstoon.domain.repository.OAuthTokenRepository;
+import uz.kidstoon.domain.repository.TenantRepository;
 import uz.kidstoon.domain.repository.YouTubeAccountRepository;
 import uz.kidstoon.domain.repository.YouTubeChannelRepository;
 import uz.kidstoon.youtube.config.YouTubeProperties;
@@ -31,6 +34,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -40,6 +44,7 @@ public class GoogleOAuthService {
     private final YouTubeProperties properties;
     private final TokenVaultService tokenVault;
     private final YouTubeAccountRepository accountRepository;
+    private final TenantRepository tenantRepository;
     private final OAuthTokenRepository tokenRepository;
     private final YouTubeChannelRepository channelRepository;
     private final ObjectMapper objectMapper;
@@ -141,9 +146,13 @@ public class GoogleOAuthService {
             String email = userNode.path("email").asText();
             String name = userNode.path("name").asText(email);
 
-            // Upsert YouTubeAccount
-            YouTubeAccount account = accountRepository.findByGoogleSubject(googleSub)
+            // Upsert YouTubeAccount scoped to active tenant (P1-16)
+            UUID tenantId = TenantContextHolder.requireTenantId();
+            Tenant tenant = tenantRepository.getReferenceById(tenantId);
+
+            YouTubeAccount account = accountRepository.findByTenantIdAndGoogleSubject(tenantId, googleSub)
                     .orElseGet(() -> YouTubeAccount.builder()
+                            .tenant(tenant)
                             .googleSubject(googleSub)
                             .email(email)
                             .displayName(name)

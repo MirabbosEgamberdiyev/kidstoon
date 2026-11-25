@@ -33,6 +33,7 @@ import uz.kidstoon.providers.model.VideoPromptRequest;
 import uz.kidstoon.providers.video.VideoProvider;
 import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
+import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -125,7 +126,11 @@ public class ClipStageWorker {
                     VideoGenerationResult result = videoProvider.generateVideoClip(videoRequest);
                     totalCost = totalCost.add(result.getCostUsd() != null ? result.getCostUsd() : BigDecimal.ZERO);
 
-                    String s3Key = String.format("jobs/%s/clips/scene_%d.mp4", job.getId(), sceneIndex);
+                    String s3Key = TenantStorageKeyResolver.buildKey(
+                            job.getTenant().getId(),
+                            "jobs/" + job.getId() + "/clips",
+                            "scene_" + sceneIndex + ".mp4"
+                    );
                     long sizeBytes = 0;
                     String sha256 = "";
 
@@ -144,6 +149,7 @@ public class ClipStageWorker {
                     );
 
                     Asset clipAsset = Asset.builder()
+                            .tenant(job.getTenant())
                             .job(job)
                             .type(AssetType.SCENE_CLIP)
                             .sceneIndex(sceneIndex)

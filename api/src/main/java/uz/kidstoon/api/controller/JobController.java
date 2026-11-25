@@ -553,7 +553,7 @@ public class JobController {
             assetRepository.save(asset);
         }
 
-        String presignedImage = imageKey != null ? storageService.generatePresignedUrl(imageKey, Duration.ofHours(2)) : null;
+        String presignedImage = imageKey != null ? storageService.generatePresignedUrl(imageKey, Duration.ofMinutes(15)) : null;
 
         return ResponseEntity.ok(JobDtos.RegenerateSceneResponse.builder()
                 .jobId(job.getId())
@@ -575,7 +575,7 @@ public class JobController {
         videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
         UUID userId = (principal != null && principal.getId() != null) ? principal.getId() : UUID.randomUUID();
-        var ticket = sseTicketService.issueTicket(id, userId);
+        var ticket = sseTicketService.issueTicket(id, tenantId, userId);
         return ResponseEntity.ok(Map.of(
                 "ticket", ticket.getTicket(),
                 "jobId", ticket.getJobId(),
@@ -585,17 +585,15 @@ public class JobController {
 
     @Operation(summary = "Subscribe to live real-time progress events for a job via Server-Sent Events (SSE)")
     @GetMapping(value = {"/{id}/progress", "/{id}/events"}, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @org.springframework.security.access.prepost.PreAuthorize(uz.kidstoon.api.security.AuthExpressions.TENANT_READ)
+    @Transactional(readOnly = true)
     public SseEmitter streamJobProgress(
             @PathVariable UUID id,
-            @RequestParam(required = false) String ticket,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        if (principal == null) {
-            boolean valid = sseTicketService.validateAndConsumeTicket(ticket, id);
-            if (!valid) {
-                throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid, expired, or missing SSE ticket");
-            }
-        }
+        UUID tenantId = requireTenantId(principal);
+        videoJobRepository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
         return sseRegistry.register(id);
     }
 
@@ -668,21 +666,21 @@ public class JobController {
                 .findFirst()
                 .orElse(renders.get(0));
 
-        String presignedUrl = storageService.generatePresignedUrl(selectedAsset.getS3Key(), Duration.ofHours(2));
+        String presignedUrl = storageService.generatePresignedUrl(selectedAsset.getS3Key(), Duration.ofMinutes(15));
 
         return ResponseEntity.ok(JobDtos.DownloadVideoResponse.builder()
                 .jobId(job.getId())
                 .assetId(selectedAsset.getId())
                 .s3Key(selectedAsset.getS3Key())
                 .downloadUrl(presignedUrl)
-                .expiresInSeconds(7200L)
+                .expiresInSeconds(900L)
                 .build());
     }
 
     private AssetResponse toAssetResponse(Asset asset) {
         String presigned = null;
         try {
-            presigned = storageService.generatePresignedUrl(asset.getS3Key(), Duration.ofHours(2));
+            presigned = storageService.generatePresignedUrl(asset.getS3Key(), Duration.ofMinutes(15));
         } catch (Exception e) {
             log.debug("Could not sign URL for asset {}", asset.getId());
         }

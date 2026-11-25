@@ -25,6 +25,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import uz.kidstoon.api.security.ApiKeyAuthenticationFilter;
 import uz.kidstoon.api.security.JwtAuthFilter;
 import uz.kidstoon.api.security.RateLimitingFilter;
+import uz.kidstoon.api.security.SseTicketAuthenticationFilter;
 
 import java.util.Arrays;
 import java.util.List;
@@ -37,6 +38,7 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
+    private final SseTicketAuthenticationFilter sseTicketAuthenticationFilter;
     private final RateLimitingFilter rateLimitingFilter;
 
     @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}")
@@ -73,8 +75,6 @@ public class SecurityConfig {
                                 "/api/v1/payments/**",
                                 "/api/v1/public/**",
                                 "/api/v1/youtube/oauth/callback",
-                                "/api/v1/jobs/*/progress",
-                                "/api/v1/jobs/*/events",
                                 "/actuator/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
@@ -84,6 +84,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(sseTicketAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 

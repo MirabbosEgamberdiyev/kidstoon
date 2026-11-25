@@ -39,9 +39,9 @@ public final class TenantStorageKeyResolver {
     }
 
     public static void validateOwnership(String s3Key, UUID expectedTenantId) {
-        if (s3Key == null || !s3Key.startsWith(TENANT_PREFIX)) {
-            // Non-tenant or public key (e.g. system default assets)
-            return;
+        if (s3Key == null || expectedTenantId == null || !s3Key.startsWith(TENANT_PREFIX)) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED,
+                    "Storage key must belong to a tenant prefix: " + s3Key);
         }
 
         String remaining = s3Key.substring(TENANT_PREFIX.length());

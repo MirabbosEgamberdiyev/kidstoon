@@ -2,86 +2,99 @@ package uz.kidstoon.api.sse;
 
 import lombok.Builder;
 import lombok.Data;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import uz.kidstoon.common.tenant.TenantContextHolder;
+import uz.kidstoon.domain.entity.SseTicket;
+import uz.kidstoon.domain.repository.SseTicketRepository;
 
+import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Map;
+import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Issues and validates short-lived, single-use signed tickets for Server-Sent Events (SSE).
+ * Issues and atomically consumes DB-persisted single-use short-lived tickets for Server-Sent Events (SSE).
  * Standard HTML5 EventSource does not support custom Authorization headers; this mechanism
- * allows authenticated clients to obtain a 60-second ticket to establish an SSE stream.
+ * allows authenticated clients to obtain a 60-second single-use ticket scoped to tenant & job.
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class SseTicketService {
 
     private static final long TICKET_TTL_SECONDS = 60L;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final SseTicketRepository sseTicketRepository;
 
     @Data
     @Builder
-    public static class SseTicket {
+    public static class IssuedSseTicket {
         private String ticket;
+        private UUID tenantId;
         private UUID jobId;
         private UUID userId;
         private Instant expiresAt;
     }
 
-    private final Map<String, SseTicket> activeTickets = new ConcurrentHashMap<>();
+    @Transactional
+    public IssuedSseTicket issueTicket(UUID jobId, UUID userId) {
+        UUID tenantId = TenantContextHolder.requireTenantId();
+        return issueTicket(jobId, tenantId, userId);
+    }
 
-    /**
-     * Issues a short-lived ticket valid for connecting to the specified job's SSE stream.
-     */
-    public SseTicket issueTicket(UUID jobId, UUID userId) {
-        cleanExpiredTickets();
+    @Transactional
+    public IssuedSseTicket issueTicket(UUID jobId, UUID tenantId, UUID userId) {
+        Instant now = Instant.now();
+        sseTicketRepository.deleteExpiredOrConsumedBefore(now.minusSeconds(300));
 
-        String ticketId = UUID.randomUUID().toString().replace("-", "") + Long.toHexString(System.currentTimeMillis());
-        Instant expiresAt = Instant.now().plusSeconds(TICKET_TTL_SECONDS);
+        byte[] entropy = new byte[32];
+        SECURE_RANDOM.nextBytes(entropy);
+        String ticketToken = Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+        Instant expiresAt = now.plusSeconds(TICKET_TTL_SECONDS);
 
-        SseTicket ticket = SseTicket.builder()
-                .ticket(ticketId)
+        SseTicket entity = SseTicket.builder()
+                .ticket(ticketToken)
+                .tenantId(tenantId)
                 .jobId(jobId)
                 .userId(userId)
                 .expiresAt(expiresAt)
                 .build();
+        sseTicketRepository.save(entity);
 
-        activeTickets.put(ticketId, ticket);
-        log.debug("Issued SSE ticket for jobId {} (expires at {})", jobId, expiresAt);
-        return ticket;
+        log.debug("Issued DB SSE ticket for jobId {} tenantId {} (expires at {})", jobId, tenantId, expiresAt);
+        return IssuedSseTicket.builder()
+                .ticket(ticketToken)
+                .tenantId(tenantId)
+                .jobId(jobId)
+                .userId(userId)
+                .expiresAt(expiresAt)
+                .build();
     }
 
     /**
-     * Validates and consumes the provided SSE ticket for the given jobId.
+     * Atomically validates and marks a single-use SSE ticket as consumed for the given jobId.
      */
-    public boolean validateAndConsumeTicket(String ticketId, UUID jobId) {
-        if (ticketId == null || ticketId.isBlank() || jobId == null) {
-            return false;
+    @Transactional
+    public Optional<SseTicket> consumeTicket(String ticketToken, UUID jobId) {
+        if (ticketToken == null || ticketToken.isBlank() || jobId == null) {
+            return Optional.empty();
         }
 
-        SseTicket ticket = activeTickets.remove(ticketId);
-        if (ticket == null) {
-            log.warn("SSE ticket '{}' not found or already consumed", ticketId);
-            return false;
+        int updated = sseTicketRepository.consumeAtomically(ticketToken, jobId, Instant.now());
+        if (updated == 0) {
+            log.warn("SSE ticket rejected (missing, expired, wrong job, or already consumed) for jobId {}", jobId);
+            return Optional.empty();
         }
-
-        if (Instant.now().isAfter(ticket.getExpiresAt())) {
-            log.warn("SSE ticket '{}' expired at {}", ticketId, ticket.getExpiresAt());
-            return false;
-        }
-
-        if (!jobId.equals(ticket.getJobId())) {
-            log.warn("SSE ticket '{}' was issued for jobId {}, but used for jobId {}", ticketId, ticket.getJobId(), jobId);
-            return false;
-        }
-
-        return true;
+        return sseTicketRepository.findByTicket(ticketToken);
     }
 
-    private void cleanExpiredTickets() {
-        Instant now = Instant.now();
-        activeTickets.entrySet().removeIf(entry -> now.isAfter(entry.getValue().getExpiresAt()));
+    @Transactional
+    public boolean validateAndConsumeTicket(String ticketToken, UUID jobId) {
+        return consumeTicket(ticketToken, jobId).isPresent();
     }
 }

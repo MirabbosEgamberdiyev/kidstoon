@@ -35,6 +35,7 @@ import uz.kidstoon.render.ffprobe.FFprobeVerifier;
 import uz.kidstoon.render.subtitles.SubtitleGenerator;
 import uz.kidstoon.storage.model.StoredObjectMetadata;
 import uz.kidstoon.storage.service.StorageService;
+import uz.kidstoon.storage.service.TenantStorageKeyResolver;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -150,9 +151,14 @@ public class RenderStageWorker {
             subtitleGenerator.generateSrtSubtitles(scriptRoot, localSrt);
 
             // Upload SRT caption asset
-            String srtS3Key = String.format("jobs/%s/captions/%s.srt", job.getId(), script.getLanguage());
+            String srtS3Key = TenantStorageKeyResolver.buildKey(
+                    job.getTenant().getId(),
+                    "jobs/" + job.getId() + "/captions",
+                    script.getLanguage() + ".srt"
+            );
             StoredObjectMetadata srtMeta = storageService.uploadFile(srtS3Key, localSrt, "text/plain");
             Asset srtAsset = Asset.builder()
+                    .tenant(job.getTenant())
                     .job(job)
                     .type(AssetType.SUBTITLE)
                     .language(script.getLanguage())
@@ -196,11 +202,16 @@ public class RenderStageWorker {
                     master169Video = renderedVideo;
                 }
 
-                // Upload to S3
-                String renderS3Key = String.format("jobs/%s/renders/video_%s_%s.mp4", job.getId(), format.name().toLowerCase(), script.getLanguage());
+                // Upload to S3 under tenant-scoped prefix
+                String renderS3Key = TenantStorageKeyResolver.buildKey(
+                        job.getTenant().getId(),
+                        "jobs/" + job.getId() + "/renders",
+                        "video_" + format.name().toLowerCase() + "_" + script.getLanguage() + ".mp4"
+                );
                 StoredObjectMetadata renderMeta = storageService.uploadFile(renderS3Key, renderedVideo, "video/mp4");
 
                 Asset renderAsset = Asset.builder()
+                        .tenant(job.getTenant())
                         .job(job)
                         .type(AssetType.RENDER)
                         .format(format)
@@ -227,10 +238,15 @@ public class RenderStageWorker {
                 List<String> thumbCmd = commandBuilder.buildThumbnailCommand(master169Video, 2.0, localThumb);
                 processExecutor.execute(thumbCmd, Duration.ofSeconds(30));
 
-                String thumbS3Key = String.format("jobs/%s/thumbnails/thumbnail_1280x720.jpg", job.getId());
+                String thumbS3Key = TenantStorageKeyResolver.buildKey(
+                        job.getTenant().getId(),
+                        "jobs/" + job.getId() + "/thumbnails",
+                        "thumbnail_1280x720.jpg"
+                );
                 StoredObjectMetadata thumbMeta = storageService.uploadFile(thumbS3Key, localThumb, "image/jpeg");
 
                 Asset thumbAsset = Asset.builder()
+                        .tenant(job.getTenant())
                         .job(job)
                         .type(AssetType.THUMBNAIL)
                         .format(VideoFormat.LANDSCAPE_16_9)
@@ -249,10 +265,15 @@ public class RenderStageWorker {
                 List<String> prevCmd = commandBuilder.buildPreviewCommand(master169Video, localPreview);
                 processExecutor.execute(prevCmd, Duration.ofMinutes(5));
 
-                String prevS3Key = String.format("jobs/%s/previews/preview_480p.mp4", job.getId());
+                String prevS3Key = TenantStorageKeyResolver.buildKey(
+                        job.getTenant().getId(),
+                        "jobs/" + job.getId() + "/previews",
+                        "preview_480p.mp4"
+                );
                 StoredObjectMetadata prevMeta = storageService.uploadFile(prevS3Key, localPreview, "video/mp4");
 
                 Asset prevAsset = Asset.builder()
+                        .tenant(job.getTenant())
                         .job(job)
                         .type(AssetType.PREVIEW)
                         .format(VideoFormat.LANDSCAPE_16_9)
