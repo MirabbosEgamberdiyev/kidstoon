@@ -100,6 +100,13 @@ class ProviderCostTrackerTest {
     }
 
     @Test
+    @DisplayName("P1-9: validateBudget must fail closed when tenantId is null instead of silently bypassing budget checks")
+    void shouldFailClosedWhenValidateBudgetCalledWithNullTenantId() {
+        assertThatThrownBy(() -> costTracker.validateBudget(null, new BigDecimal("0.05")))
+                .isInstanceOf(KidsToonException.class);
+    }
+
+    @Test
     @DisplayName("Should record provider call, update budget guard spend, and update job cost")
     void testRecordCallSuccess() {
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
@@ -145,5 +152,31 @@ class ProviderCostTrackerTest {
         // Increment cost past $0.50
         job.setCostUsd(new BigDecimal("0.7500"));
         assertThat(ProviderCostTracker.isJobCostOverrun(job)).isTrue();
+    }
+
+    @Test
+    @DisplayName("P1-9: recordCall resolves tenantId from TenantContextHolder and jobId from MDC when arguments are null")
+    void shouldResolveTenantFromContextAndJobFromMdc() {
+        uz.kidstoon.common.tenant.TenantContextHolder.setContext(
+                uz.kidstoon.common.tenant.TenantContext.of(tenantId, UUID.randomUUID(), uz.kidstoon.common.enums.TenantRole.OWNER));
+        org.slf4j.MDC.put("jobId", jobId.toString());
+        try {
+            when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+            when(videoJobRepository.findById(jobId)).thenReturn(Optional.of(job));
+            when(budgetGuardRepository.findByTenantId(tenantId)).thenReturn(Optional.of(budgetGuard));
+            when(callLogRepository.save(any(ProviderCallLog.class))).thenAnswer(i -> i.getArgument(0));
+
+            ProviderCallLog entry = costTracker.recordCall(
+                    null, null, "LLM", "GOOGLE_GEMINI", "GENERATE_SCRIPT",
+                    100, 200, 1, 500L, new BigDecimal("0.0100"), "SUCCESS", null
+            );
+
+            assertThat(entry.getTenant()).isSameAs(tenant);
+            assertThat(entry.getJob()).isSameAs(job);
+            verify(videoJobRepository).save(job);
+        } finally {
+            org.slf4j.MDC.clear();
+            uz.kidstoon.common.tenant.TenantContextHolder.clear();
+        }
     }
 }

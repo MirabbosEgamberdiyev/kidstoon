@@ -2,10 +2,12 @@ package uz.kidstoon.domain.provider;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.entity.ProviderCallLog;
 import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.entity.TenantBudgetGuard;
@@ -33,20 +35,24 @@ public class ProviderCostTracker {
 
     @Transactional(readOnly = true)
     public void validateBudget(UUID tenantId, BigDecimal estimatedCostUsd) {
-        if (tenantId == null) {
-            return;
+        UUID resolvedTenantId = tenantId != null ? tenantId : TenantContextHolder.getTenantId().orElse(null);
+        if (resolvedTenantId == null) {
+            throw new KidsToonException(
+                    ErrorCode.ACCESS_DENIED,
+                    "Tenant context is required for provider budget validation"
+            );
         }
 
-        TenantBudgetGuard guard = budgetGuardRepository.findByTenantId(tenantId).orElse(null);
+        TenantBudgetGuard guard = budgetGuardRepository.findByTenantId(resolvedTenantId).orElse(null);
         if (guard != null) {
             if (guard.isDailyBudgetExceeded(estimatedCostUsd)) {
                 log.warn("Daily budget exceeded for tenant {}: current={}, limit={}",
-                        tenantId, guard.getCurrentDaySpentUsd(), guard.getDailyBudgetUsd());
+                        resolvedTenantId, guard.getCurrentDaySpentUsd(), guard.getDailyBudgetUsd());
                 throw new KidsToonException(ErrorCode.BUDGET_EXCEEDED, "Tenant daily budget exceeded");
             }
             if (guard.isMonthlyBudgetExceeded(estimatedCostUsd)) {
                 log.warn("Monthly budget exceeded for tenant {}: current={}, limit={}",
-                        tenantId, guard.getCurrentMonthSpentUsd(), guard.getMonthlyBudgetUsd());
+                        resolvedTenantId, guard.getCurrentMonthSpentUsd(), guard.getMonthlyBudgetUsd());
                 throw new KidsToonException(ErrorCode.BUDGET_EXCEEDED, "Tenant monthly budget exceeded");
             }
         }
@@ -70,8 +76,15 @@ public class ProviderCostTracker {
         BigDecimal actualCostUsd = costUsd != null ? costUsd : BigDecimal.ZERO;
         BigDecimal costUzs = actualCostUsd.multiply(UZS_PER_USD);
 
-        Tenant tenant = tenantId != null ? tenantRepository.findById(tenantId).orElse(null) : null;
-        VideoJob job = jobId != null ? videoJobRepository.findById(jobId).orElse(null) : null;
+        UUID resolvedTenantId = tenantId != null ? tenantId : TenantContextHolder.getTenantId().orElse(null);
+        UUID resolvedJobId = jobId != null ? jobId : resolveJobIdFromMdc();
+
+        Tenant resolvedTenant = resolvedTenantId != null ? tenantRepository.findById(resolvedTenantId).orElse(null) : null;
+        VideoJob job = resolvedJobId != null ? videoJobRepository.findById(resolvedJobId).orElse(null) : null;
+        if (resolvedTenant == null && job != null && job.getTenant() != null) {
+            resolvedTenant = job.getTenant();
+        }
+        final Tenant tenant = resolvedTenant;
 
         ProviderCallLog logEntry = ProviderCallLog.builder()
                 .tenant(tenant)
@@ -147,5 +160,17 @@ public class ProviderCostTracker {
         BigDecimal chargedValueUsd = BigDecimal.valueOf(job.getCreditsCharged()).multiply(new BigDecimal("0.05"));
         BigDecimal actualCostUsd = job.getCostUsd() != null ? job.getCostUsd() : BigDecimal.ZERO;
         return actualCostUsd.compareTo(chargedValueUsd) > 0;
+    }
+
+    private static UUID resolveJobIdFromMdc() {
+        String raw = MDC.get("jobId");
+        if (raw == null || raw.isBlank() || "NONE".equalsIgnoreCase(raw)) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 }
