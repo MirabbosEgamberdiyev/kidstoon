@@ -9,15 +9,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.api.dto.AuthDtos.*;
 import uz.kidstoon.api.security.JwtTokenProvider;
+import uz.kidstoon.api.security.MfaAttemptService;
 import uz.kidstoon.api.security.TotpService;
 import uz.kidstoon.common.enums.*;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.security.EnvelopeEncryptionService;
 import uz.kidstoon.domain.entity.*;
 import uz.kidstoon.domain.repository.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -35,24 +38,61 @@ public class StaffService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final TotpService totpService;
+    private final EnvelopeEncryptionService encryptionService;
+    private final MfaAttemptService mfaAttemptService;
+    private final LoginAttemptService loginAttemptService;
+    private volatile String dummyPasswordHash;
 
     @Transactional
     public StaffLoginResponse login(StaffLoginRequest request) {
-        StaffUser staff = staffUserRepository.findByEmailIgnoreCase(request.getEmail())
-                .orElseThrow(() -> new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid staff credentials"));
+        Optional<StaffUser> staffOpt = staffUserRepository.findByEmailIgnoreCase(request.getEmail());
+        if (staffOpt.isEmpty()) {
+            passwordEncoder.matches(request.getPassword(), getOrCreateDummyHash());
+            throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid staff credentials");
+        }
+        StaffUser staff = staffOpt.get();
 
         if (staff.getStatus() != StaffUserStatus.ACTIVE) {
-            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff account is suspended");
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff account is disabled or suspended");
+        }
+
+        if (staff.getLockedUntil() != null && staff.getLockedUntil().isAfter(Instant.now())) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED,
+                    "Staff account is temporarily locked due to multiple failed attempts.");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), staff.getPasswordHash())) {
+            loginAttemptService.recordFailedStaffLogin(staff.getId());
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid staff credentials");
         }
 
+        staff.setFailedLoginAttempts(0);
+        staff.setLockedUntil(null);
         if (passwordEncoder.upgradeEncoding(staff.getPasswordHash())) {
             staff.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-            staffUserRepository.save(staff);
         }
+
+        boolean missingMfa = staff.getMfaSecret() == null || staff.getMfaSecret().isBlank();
+        if (staff.isMustChangePassword() || missingMfa) {
+            if (staff.getPendingMfaSecret() == null || staff.getPendingMfaSecret().isBlank()) {
+                staff.setPendingMfaSecret(encryptionService.encrypt(totpService.generateSecret()));
+            }
+            staffUserRepository.save(staff);
+            String enrollToken = tokenProvider.generateStaffEnrollmentToken(
+                    staff.getId(), UUID.randomUUID().toString(), staff.isMustChangePassword(), missingMfa);
+            return StaffLoginResponse.builder()
+                    .staffId(staff.getId())
+                    .email(staff.getEmail())
+                    .displayName(staff.getDisplayName())
+                    .role(staff.getRole())
+                    .mfaRequired(true)
+                    .enrollmentRequired(true)
+                    .mustChangePassword(staff.isMustChangePassword())
+                    .mfaToken(enrollToken)
+                    .build();
+        }
+
+        staffUserRepository.save(staff);
 
         // Staff login requires mandatory MFA
         String mfaToken = generateStaffMfaToken(staff.getId());
@@ -62,22 +102,46 @@ public class StaffService {
                 .displayName(staff.getDisplayName())
                 .role(staff.getRole())
                 .mfaRequired(true)
+                .enrollmentRequired(false)
+                .mustChangePassword(false)
                 .mfaToken(mfaToken)
                 .build();
     }
 
     @Transactional
     public StaffLoginResponse verifyStaffMfa(StaffMfaRequest request) {
-        UUID staffId = parseStaffMfaToken(request.getMfaToken());
+        var claims = tokenProvider.parseAndVerifyType(request.getMfaToken(), JwtTokenProvider.TYP_MFA);
+        if (!"STAFF".equals(claims.get("realm", String.class))) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid staff MFA ticket realm");
+        }
+        String jti = claims.getId();
+        UUID staffId = UUID.fromString(claims.getSubject());
+        Instant ticketExp = claims.getExpiration() != null ? claims.getExpiration().toInstant() : Instant.now().plusSeconds(300);
+
+        mfaAttemptService.ensureTicketUsable(jti, ticketExp);
+
         StaffUser staff = staffUserRepository.findById(staffId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Staff user not found"));
 
-        if (staff.getMfaSecret() != null && !totpService.verifyCode(staff.getMfaSecret(), request.getCode())) {
+        if (staff.getStatus() != StaffUserStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff account is disabled or suspended");
+        }
+        if (staff.isMustChangePassword() || staff.getMfaSecret() == null || staff.getMfaSecret().isBlank()) {
+            mfaAttemptService.recordFailedAttempt(jti, staffId, "STAFF", ticketExp);
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff enrollment must be completed before sign-in");
+        }
+
+        String rawSecret = encryptionService.decrypt(staff.getMfaSecret());
+        var step = totpService.verifyCodeAndGetStep(rawSecret, request.getCode(), staff.getMfaLastUsedStep());
+        if (step.isEmpty()) {
+            mfaAttemptService.recordFailedAttempt(jti, staffId, "STAFF", ticketExp);
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid 2FA code");
         }
 
+        staff.setMfaLastUsedStep(step.getAsLong());
         staff.setLastLoginAt(Instant.now());
         staffUserRepository.save(staff);
+        mfaAttemptService.consumeTicket(jti, staffId, "STAFF", ticketExp);
 
         String token = tokenProvider.generateStaffToken(staff);
         return StaffLoginResponse.builder()
@@ -87,6 +151,97 @@ public class StaffService {
                 .displayName(staff.getDisplayName())
                 .role(staff.getRole())
                 .mfaRequired(false)
+                .enrollmentRequired(false)
+                .mustChangePassword(false)
+                .build();
+    }
+
+    @Transactional
+    public StaffEnrollSetupResponse setupStaffEnrollment(StaffEnrollSetupRequest request) {
+        var claims = parseStaffEnrollmentClaims(request.getMfaToken());
+        String jti = claims.getId();
+        UUID staffId = UUID.fromString(claims.getSubject());
+        Instant ticketExp = claims.getExpiration() != null ? claims.getExpiration().toInstant() : Instant.now().plusSeconds(600);
+        mfaAttemptService.ensureTicketUsable(jti, ticketExp);
+
+        StaffUser staff = staffUserRepository.findById(staffId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Staff user not found"));
+        if (staff.getStatus() != StaffUserStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff account is disabled or suspended");
+        }
+
+        if (staff.getPendingMfaSecret() == null || staff.getPendingMfaSecret().isBlank()) {
+            staff.setPendingMfaSecret(encryptionService.encrypt(totpService.generateSecret()));
+            staffUserRepository.save(staff);
+        }
+        String rawSecret = encryptionService.decrypt(staff.getPendingMfaSecret());
+        return StaffEnrollSetupResponse.builder()
+                .secret(rawSecret)
+                .qrCodeUri(totpService.getQrCodeUri(rawSecret, staff.getEmail()))
+                .mustChangePassword(staff.isMustChangePassword())
+                .build();
+    }
+
+    @Transactional
+    public StaffLoginResponse completeStaffEnrollment(StaffEnrollCompleteRequest request) {
+        var claims = parseStaffEnrollmentClaims(request.getMfaToken());
+        String jti = claims.getId();
+        UUID staffId = UUID.fromString(claims.getSubject());
+        Instant ticketExp = claims.getExpiration() != null ? claims.getExpiration().toInstant() : Instant.now().plusSeconds(600);
+        mfaAttemptService.ensureTicketUsable(jti, ticketExp);
+
+        StaffUser staff = staffUserRepository.findById(staffId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Staff user not found"));
+        if (staff.getStatus() != StaffUserStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Staff account is disabled or suspended");
+        }
+
+        if (staff.isMustChangePassword()) {
+            String newPwd = request.getNewPassword();
+            if (newPwd == null || newPwd.length() < 16) {
+                throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "New staff password must be at least 16 characters");
+            }
+            if (passwordEncoder.matches(newPwd, staff.getPasswordHash())) {
+                throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "New password must differ from temporary password");
+            }
+        }
+
+        String encryptedSecret = staff.getPendingMfaSecret() != null && !staff.getPendingMfaSecret().isBlank()
+                ? staff.getPendingMfaSecret()
+                : staff.getMfaSecret();
+        if (encryptedSecret == null || encryptedSecret.isBlank()) {
+            throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "Staff MFA enrollment secret is missing");
+        }
+
+        String rawSecret = encryptionService.decrypt(encryptedSecret);
+        var step = totpService.verifyCodeAndGetStep(rawSecret, request.getCode(), staff.getMfaLastUsedStep());
+        if (step.isEmpty()) {
+            mfaAttemptService.recordFailedAttempt(jti, staffId, "STAFF_ENROLL", ticketExp);
+            throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid 2FA verification code");
+        }
+
+        if (request.getNewPassword() != null && !request.getNewPassword().isBlank()) {
+            staff.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        }
+        staff.setMustChangePassword(false);
+        staff.setMfaSecret(encryptedSecret);
+        staff.setPendingMfaSecret(null);
+        staff.setMfaEnabled(true);
+        staff.setMfaLastUsedStep(step.getAsLong());
+        staff.setLastLoginAt(Instant.now());
+        staffUserRepository.save(staff);
+        mfaAttemptService.consumeTicket(jti, staffId, "STAFF_ENROLL", ticketExp);
+
+        String token = tokenProvider.generateStaffToken(staff);
+        return StaffLoginResponse.builder()
+                .token(token)
+                .staffId(staff.getId())
+                .email(staff.getEmail())
+                .displayName(staff.getDisplayName())
+                .role(staff.getRole())
+                .mfaRequired(false)
+                .enrollmentRequired(false)
+                .mustChangePassword(false)
                 .build();
     }
 
@@ -137,7 +292,9 @@ public class StaffService {
                 .role(request.getRole())
                 .status(StaffUserStatus.ACTIVE)
                 .mfaEnabled(true)
-                .mfaSecret(totpService.generateSecret())
+                .mfaSecret(null)
+                .pendingMfaSecret(encryptionService.encrypt(totpService.generateSecret()))
+                .mustChangePassword(true)
                 .build();
 
         return toStaffUserDto(staffUserRepository.save(staff));
@@ -313,15 +470,24 @@ public class StaffService {
                 .build();
     }
 
-    private String generateStaffMfaToken(UUID staffId) {
-        return tokenProvider.generateMfaToken(staffId, "STAFF", UUID.randomUUID().toString());
+    private io.jsonwebtoken.Claims parseStaffEnrollmentClaims(String token) {
+        var claims = tokenProvider.parseAndVerifyType(token, JwtTokenProvider.TYP_MFA_ENROLL);
+        if (!"STAFF".equals(claims.get("realm", String.class))) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid staff enrollment ticket realm");
+        }
+        return claims;
     }
 
-    private UUID parseStaffMfaToken(String mfaToken) {
-        var claims = tokenProvider.parseAndVerifyType(mfaToken, JwtTokenProvider.TYP_MFA);
-        if (!"STAFF".equals(claims.get("realm", String.class))) {
-            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid staff MFA ticket realm");
+    private String getOrCreateDummyHash() {
+        String hash = this.dummyPasswordHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode("dummy-staff-constant-time-check-password");
+            this.dummyPasswordHash = hash;
         }
-        return UUID.fromString(claims.getSubject());
+        return hash;
+    }
+
+    private String generateStaffMfaToken(UUID staffId) {
+        return tokenProvider.generateMfaToken(staffId, "STAFF", UUID.randomUUID().toString());
     }
 }

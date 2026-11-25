@@ -67,26 +67,43 @@ public class TotpService {
      * Verifies a 6-digit TOTP code against a Base32 secret allowing +/- 1 time step drift.
      */
     public boolean verifyCode(String secret, String code) {
-        if (secret == null || code == null || code.trim().length() != DIGITS) {
-            return false;
+        return verifyCodeAndGetStep(secret, code, null).isPresent();
+    }
+
+    /**
+     * Verifies a 6-digit TOTP code and enforces replay protection against {@code lastUsedStep}.
+     *
+     * @return the matched time-step index if valid and strictly newer than {@code lastUsedStep}
+     */
+    public java.util.OptionalLong verifyCodeAndGetStep(String secret, String code, Long lastUsedStep) {
+        if (secret == null || secret.isBlank() || code == null) {
+            return java.util.OptionalLong.empty();
+        }
+        String trimmed = code.trim();
+        if (trimmed.length() != DIGITS || !trimmed.chars().allMatch(Character::isDigit)) {
+            return java.util.OptionalLong.empty();
         }
 
         try {
-            int inputCode = Integer.parseInt(code.trim());
+            int inputCode = Integer.parseInt(trimmed);
             long currentWindow = Instant.now().getEpochSecond() / TIME_STEP_SECONDS;
             byte[] keyBytes = decodeBase32(secret.trim().toUpperCase());
 
             // Check previous, current, and next window
             for (int i = -1; i <= 1; i++) {
-                int calculated = calculateCode(keyBytes, currentWindow + i);
+                long step = currentWindow + i;
+                int calculated = calculateCode(keyBytes, step);
                 if (calculated == inputCode) {
-                    return true;
+                    if (lastUsedStep != null && step <= lastUsedStep) {
+                        return java.util.OptionalLong.empty();
+                    }
+                    return java.util.OptionalLong.of(step);
                 }
             }
         } catch (Exception e) {
-            return false;
+            return java.util.OptionalLong.empty();
         }
-        return false;
+        return java.util.OptionalLong.empty();
     }
 
     private int calculateCode(byte[] key, long timeWindow) throws GeneralSecurityException {

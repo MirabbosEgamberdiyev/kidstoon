@@ -63,13 +63,24 @@ public class UserAccount extends BaseEntity {
     @Builder.Default
     private boolean mfaEnabled = false;
 
-    @Column(name = "mfa_secret", length = 64)
+    @Column(name = "mfa_secret", columnDefinition = "TEXT")
     private String mfaSecret;
+
+    @Column(name = "pending_mfa_secret", columnDefinition = "TEXT")
+    private String pendingMfaSecret;
+
+    @Column(name = "mfa_last_used_step")
+    private Long mfaLastUsedStep;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "recovery_codes", nullable = false, columnDefinition = "TEXT[]")
     @Builder.Default
     private List<String> recoveryCodes = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "pending_recovery_codes", nullable = false, columnDefinition = "TEXT[]")
+    @Builder.Default
+    private List<String> pendingRecoveryCodes = new ArrayList<>();
 
     @Column(name = "marketing_consent", nullable = false)
     @Builder.Default

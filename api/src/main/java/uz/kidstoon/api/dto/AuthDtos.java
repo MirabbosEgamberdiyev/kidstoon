@@ -157,13 +157,7 @@ public class AuthDtos {
     @AllArgsConstructor
     public static class MfaEnableRequest {
         @NotBlank
-        private String secret;
-
-        @NotBlank
         private String code;
-
-        @NotNull
-        private List<String> recoveryCodes;
     }
 
     @Data
@@ -222,7 +216,40 @@ public class AuthDtos {
         private String displayName;
         private StaffRole role;
         private boolean mfaRequired;
+        private boolean enrollmentRequired;
+        private boolean mustChangePassword;
         private String mfaToken;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffEnrollSetupRequest {
+        @NotBlank
+        private String mfaToken;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffEnrollSetupResponse {
+        private String qrCodeUri;
+        private String secret;
+        private boolean mustChangePassword;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffEnrollCompleteRequest {
+        @NotBlank
+        private String mfaToken;
+
+        private String newPassword;
+
+        @NotBlank
+        private String code;
     }
 
     @Data

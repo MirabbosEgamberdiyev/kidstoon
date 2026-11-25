@@ -37,6 +37,18 @@ public class StaffAuthController {
         return ResponseEntity.ok(staffService.verifyStaffMfa(request));
     }
 
+    @Operation(summary = "Staff First-Login Enrollment Setup", description = "Returns TOTP QR/secret bound to server-side encrypted pending state")
+    @PostMapping("/auth/enroll/setup")
+    public ResponseEntity<StaffEnrollSetupResponse> setupEnrollment(@Valid @RequestBody StaffEnrollSetupRequest request) {
+        return ResponseEntity.ok(staffService.setupStaffEnrollment(request));
+    }
+
+    @Operation(summary = "Staff First-Login Enrollment Completion", description = "Completes mandatory password rotation and TOTP activation")
+    @PostMapping("/auth/enroll/complete")
+    public ResponseEntity<StaffLoginResponse> completeEnrollment(@Valid @RequestBody StaffEnrollCompleteRequest request) {
+        return ResponseEntity.ok(staffService.completeStaffEnrollment(request));
+    }
+
     @Operation(summary = "Get current staff profile", description = "Returns active staff operator profile and permissions")
     @GetMapping("/auth/me")
     @PreAuthorize("hasRole('STAFF')")

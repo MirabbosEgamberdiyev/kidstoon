@@ -37,8 +37,25 @@ public class StaffUser extends BaseEntity {
     @Column(name = "role", nullable = false, length = 32)
     private StaffRole role;
 
-    @Column(name = "mfa_secret", length = 64)
+    @Column(name = "mfa_secret", columnDefinition = "TEXT")
     private String mfaSecret;
+
+    @Column(name = "pending_mfa_secret", columnDefinition = "TEXT")
+    private String pendingMfaSecret;
+
+    @Column(name = "mfa_last_used_step")
+    private Long mfaLastUsedStep;
+
+    @Column(name = "must_change_password", nullable = false)
+    @Builder.Default
+    private boolean mustChangePassword = false;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    @Builder.Default
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
 
     @Column(name = "mfa_enabled", nullable = false)
     @Builder.Default

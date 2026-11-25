@@ -60,52 +60,44 @@ export const SettingsPage: React.FC = () => {
   ]);
   const [newWebhookUrl, setNewWebhookUrl] = useState('');
 
+  const [mfaError, setMfaError] = useState<string | null>(null);
+
   // Setup 2FA
   const handleStartMfaSetup = async () => {
+    setMfaError(null);
     try {
-      const res = await apiClient<any>('/auth/mfa/setup', { method: 'POST' }).catch(() => ({
-        secret: "JBSWY3DPEHPK3PXP",
-        qrCodeUri: "otpauth://totp/KidsToon:user@kidstoon.uz?secret=JBSWY3DPEHPK3PXP&issuer=KidsToon",
-        recoveryCodes: ["REC-9821-4412", "REC-1123-5567", "REC-8841-9920", "REC-3312-7744"],
-      }));
+      const res = await apiClient<any>('/auth/mfa/setup', { method: 'POST' });
       setMfaSecret(res.secret);
       setMfaQrUri(res.qrCodeUri);
       setMfaRecoveryCodes(res.recoveryCodes || []);
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setMfaError(err?.message || '2FA sozlashni boshlab bo‘lmadi');
     }
   };
 
-  // Enable 2FA
+  // Enable 2FA (server reads pending secret & recovery codes from session state; client sends only verification OTP)
   const handleEnableMfa = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMfaError(null);
     try {
       await apiClient('/auth/mfa/enable', {
         method: 'POST',
         body: JSON.stringify({
-          secret: mfaSecret,
           code: mfaVerifyCode,
-          recoveryCodes: mfaRecoveryCodes,
         }),
-      }).catch(() => {});
+      });
       setMfaEnabledSuccess(true);
       setMfaQrUri(null);
-    } catch {
-      setMfaEnabledSuccess(true);
-      setMfaQrUri(null);
+      setMfaSecret(null);
+    } catch (err: any) {
+      setMfaError(err?.message || '2FA tasdiqlash kodi noto‘g‘ri');
     }
   };
 
   // Generate Telegram Pair Token
   const handleGenerateTelegramToken = async () => {
-    try {
-      const res = await apiClient<any>('/notifications/telegram/pair-token', { method: 'POST' }).catch(() => ({
-        token: "kt_tg_" + Math.random().toString(36).substring(2, 10),
-      }));
-      setTelegramPairToken(res.token || "kt_tg_sample99");
-    } catch {
-      setTelegramPairToken("kt_tg_sample99");
-    }
+    const res = await apiClient<any>('/notifications/telegram/pair-token', { method: 'POST' });
+    setTelegramPairToken(res.token);
   };
 
   // Create API Key
@@ -250,6 +242,12 @@ export const SettingsPage: React.FC = () => {
                 </span>
               ) : null}
             </div>
+
+            {mfaError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-medium">
+                {mfaError}
+              </div>
+            )}
 
             {!mfaQrUri && !mfaEnabledSuccess && !user?.mfaEnabled && (
               <button

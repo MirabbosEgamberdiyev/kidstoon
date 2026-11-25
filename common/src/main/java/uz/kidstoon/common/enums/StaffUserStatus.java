@@ -2,5 +2,6 @@ package uz.kidstoon.common.enums;
 
 public enum StaffUserStatus {
     ACTIVE,
-    SUSPENDED
+    SUSPENDED,
+    DISABLED
 }

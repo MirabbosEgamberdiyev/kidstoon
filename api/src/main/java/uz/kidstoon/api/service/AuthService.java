@@ -7,8 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.api.dto.AuthDtos.*;
 import uz.kidstoon.api.security.JwtTokenProvider;
+import uz.kidstoon.api.security.MfaAttemptService;
 import uz.kidstoon.api.security.RefreshTokenService;
 import uz.kidstoon.api.security.TotpService;
+import uz.kidstoon.common.security.EnvelopeEncryptionService;
 import uz.kidstoon.common.enums.TenantRole;
 import uz.kidstoon.common.enums.TenantStatus;
 import uz.kidstoon.common.enums.TenantType;
@@ -42,6 +44,8 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final TotpService totpService;
     private final LoginAttemptService loginAttemptService;
+    private final EnvelopeEncryptionService encryptionService;
+    private final MfaAttemptService mfaAttemptService;
     private volatile String dummyPasswordHash;
 
     @Transactional
@@ -157,32 +161,56 @@ public class AuthService {
 
     @Transactional
     public LoginResponse verifyMfa(MfaVerifyRequest request, String ip, String userAgent) {
-        UUID userId = parseMfaToken(request.getMfaToken());
+        var claims = tokenProvider.parseAndVerifyType(request.getMfaToken(), JwtTokenProvider.TYP_MFA);
+        if (!"USER".equals(claims.get("realm", String.class))) {
+            throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid MFA token realm");
+        }
+        String jti = claims.getId();
+        UUID userId = UUID.fromString(claims.getSubject());
+        Instant ticketExp = claims.getExpiration() != null ? claims.getExpiration().toInstant() : Instant.now().plusSeconds(300);
+
+        mfaAttemptService.ensureTicketUsable(jti, ticketExp);
+
         UserAccount user = userRepository.findById(userId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
 
         if (user.getStatus() != UserAccountStatus.ACTIVE) {
             throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Account is not active");
         }
+        if (!user.isMfaEnabled() || user.getMfaSecret() == null || user.getMfaSecret().isBlank()) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "MFA is not properly configured for this account");
+        }
 
         boolean verified = false;
         if (request.getCode() != null && !request.getCode().isBlank()) {
-            verified = totpService.verifyCode(user.getMfaSecret(), request.getCode());
-        } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
-            String code = request.getRecoveryCode().trim().toUpperCase();
-            List<String> codes = new ArrayList<>(user.getRecoveryCodes());
-            if (codes.remove(code)) {
-                user.setRecoveryCodes(codes);
+            String rawSecret = encryptionService.decrypt(user.getMfaSecret());
+            var step = totpService.verifyCodeAndGetStep(rawSecret, request.getCode(), user.getMfaLastUsedStep());
+            if (step.isPresent()) {
+                user.setMfaLastUsedStep(step.getAsLong());
                 userRepository.save(user);
                 verified = true;
-                log.info("User {} used a recovery code. Remaining codes: {}", user.getEmail(), codes.size());
+            }
+        } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
+            String normalizedCode = request.getRecoveryCode().trim().toUpperCase();
+            List<String> hashedCodes = new ArrayList<>(user.getRecoveryCodes());
+            for (int i = 0; i < hashedCodes.size(); i++) {
+                if (passwordEncoder.matches(normalizedCode, hashedCodes.get(i))) {
+                    hashedCodes.remove(i);
+                    user.setRecoveryCodes(hashedCodes);
+                    userRepository.save(user);
+                    verified = true;
+                    log.info("User {} used a recovery code. Remaining codes: {}", user.getId(), hashedCodes.size());
+                    break;
+                }
             }
         }
 
         if (!verified) {
+            mfaAttemptService.recordFailedAttempt(jti, userId, "USER", ticketExp);
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid 2FA code or recovery code");
         }
 
+        mfaAttemptService.consumeTicket(jti, userId, "USER", ticketExp);
         return issueSessionForActiveMembership(user, ip, userAgent);
     }
 
@@ -250,19 +278,26 @@ public class AuthService {
         return hash;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MfaSetupResponse setupMfa(UUID userId) {
         UserAccount user = userRepository.findById(userId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
 
         String secret = totpService.generateSecret();
         String qrUri = totpService.getQrCodeUri(secret, user.getEmail());
-        List<String> recoveryCodes = totpService.generateRecoveryCodes();
+        List<String> rawRecoveryCodes = totpService.generateRecoveryCodes();
+        List<String> hashedRecoveryCodes = rawRecoveryCodes.stream()
+                .map(code -> passwordEncoder.encode(code.trim().toUpperCase()))
+                .toList();
+
+        user.setPendingMfaSecret(encryptionService.encrypt(secret));
+        user.setPendingRecoveryCodes(new ArrayList<>(hashedRecoveryCodes));
+        userRepository.save(user);
 
         return MfaSetupResponse.builder()
                 .secret(secret)
                 .qrCodeUri(qrUri)
-                .recoveryCodes(recoveryCodes)
+                .recoveryCodes(rawRecoveryCodes)
                 .build();
     }
 
@@ -271,13 +306,22 @@ public class AuthService {
         UserAccount user = userRepository.findById(userId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
 
-        if (!totpService.verifyCode(request.getSecret(), request.getCode())) {
+        if (user.getPendingMfaSecret() == null || user.getPendingMfaSecret().isBlank()) {
+            throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "MFA setup has not been initiated");
+        }
+
+        String rawPendingSecret = encryptionService.decrypt(user.getPendingMfaSecret());
+        var step = totpService.verifyCodeAndGetStep(rawPendingSecret, request.getCode(), null);
+        if (step.isEmpty()) {
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Verification code is incorrect");
         }
 
-        user.setMfaSecret(request.getSecret());
+        user.setMfaSecret(user.getPendingMfaSecret());
+        user.setRecoveryCodes(new ArrayList<>(user.getPendingRecoveryCodes()));
+        user.setMfaLastUsedStep(step.getAsLong());
         user.setMfaEnabled(true);
-        user.setRecoveryCodes(request.getRecoveryCodes());
+        user.setPendingMfaSecret(null);
+        user.setPendingRecoveryCodes(new ArrayList<>());
         userRepository.save(user);
     }
 
