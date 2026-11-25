@@ -41,3 +41,12 @@ kidstoon:
   youtube:
     client-id: test-google-client-id
     client-secret: test-google-client-secret
+  providers:
+    llm:
+      type: MOCK
+    music:
+      type: MOCK
+    image:
+      type: MOCK
+    video:
+      type: MOCK

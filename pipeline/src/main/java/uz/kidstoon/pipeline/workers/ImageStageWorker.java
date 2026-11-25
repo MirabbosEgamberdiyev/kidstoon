@@ -15,6 +15,8 @@ import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.StageStatus;
 import uz.kidstoon.common.enums.StageType;
 import uz.kidstoon.common.enums.VideoFormat;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
 import uz.kidstoon.common.util.HashUtils;
@@ -137,8 +139,8 @@ public class ImageStageWorker {
                     log.info("Generating master 16:9 image for scene {}/{}", sceneIndex, scenesNode.size());
 
                     byte[] finalImageBytes = null;
-                    ImageGenerationResult bestResult = null;
                     int maxQcAttempts = 3;
+                    String lastQcFeedback = "Vision QC did not pass";
 
                     for (int qcAttempt = 1; qcAttempt <= maxQcAttempts; qcAttempt++) {
                         ImagePromptRequest request = ImagePromptRequest.builder()
@@ -152,22 +154,25 @@ public class ImageStageWorker {
 
                         ImageGenerationResult result = imageProvider.generateImage(request);
                         totalCost = totalCost.add(result.getCostUsd() != null ? result.getCostUsd() : BigDecimal.ZERO);
-                        bestResult = result;
 
-                        // Vision QC Check
+                        // Vision QC Check (fail-closed: unsafe or failed images must never be accepted)
                         VisionQcResult qcResult = llmProvider.evaluateImageQuality(result.getImageBytes(), imagePrompt);
-                        if (qcResult.isPassed()) {
+                        if (qcResult.isPassed() && qcResult.isKidSafe()) {
                             log.info("Scene {} image passed Vision QC with score {} on attempt {}", sceneIndex, qcResult.getScore(), qcAttempt);
                             finalImageBytes = result.getImageBytes();
                             break;
                         } else {
-                            log.warn("Scene {} image QC failed (score: {}): {}. Retrying...",
-                                    sceneIndex, qcResult.getScore(), qcResult.getFeedback());
+                            lastQcFeedback = qcResult.getFeedback();
+                            log.warn("Scene {} image QC failed (score: {}, kidSafe: {}): {}. Retrying...",
+                                    sceneIndex, qcResult.getScore(), qcResult.isKidSafe(), lastQcFeedback);
                         }
                     }
 
-                    if (finalImageBytes == null && bestResult != null) {
-                        finalImageBytes = bestResult.getImageBytes();
+                    if (finalImageBytes == null) {
+                        throw new KidsToonException(
+                                ErrorCode.IMAGE_GENERATION_FAILED,
+                                "Scene " + sceneIndex + " image failed Vision QC after " + maxQcAttempts + " attempts: " + lastQcFeedback
+                        );
                     }
 
                     // Save image to S3 under tenant-scoped prefix

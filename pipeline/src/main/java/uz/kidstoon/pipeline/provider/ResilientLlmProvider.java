@@ -3,10 +3,14 @@ package uz.kidstoon.pipeline.provider;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
-import uz.kidstoon.common.tenant.TenantContextHolder;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.provider.ProviderCostTracker;
 import uz.kidstoon.providers.llm.LlmProvider;
 import uz.kidstoon.providers.model.ModerationResult;
@@ -14,7 +18,7 @@ import uz.kidstoon.providers.model.ScriptGenerationResult;
 import uz.kidstoon.providers.model.ScriptPromptRequest;
 import uz.kidstoon.providers.model.VisionQcResult;
 
-import java.util.UUID;
+import java.math.BigDecimal;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -23,19 +27,32 @@ import java.util.function.Supplier;
 public class ResilientLlmProvider implements LlmProvider {
 
     private final LlmProvider primary;
-    private final LlmProvider fallback;
+    private final LlmProvider mockDelegate;
     private final ProviderCostTracker costTracker;
     private final CircuitBreaker circuitBreaker;
+    private final String configuredType;
 
     public ResilientLlmProvider(
-            @Qualifier("geminiLlmProvider") LlmProvider primary,
-            @Qualifier("mockLlmProvider") LlmProvider fallback,
+            LlmProvider primary,
+            @Nullable LlmProvider mockDelegate,
             ProviderCostTracker costTracker,
             CircuitBreakerRegistry circuitBreakerRegistry
     ) {
+        this(primary, mockDelegate, costTracker, circuitBreakerRegistry, "gemini");
+    }
+
+    @Autowired
+    public ResilientLlmProvider(
+            @Qualifier("geminiLlmProvider") LlmProvider primary,
+            @Autowired(required = false) @Qualifier("mockLlmProvider") @Nullable LlmProvider mockDelegate,
+            ProviderCostTracker costTracker,
+            CircuitBreakerRegistry circuitBreakerRegistry,
+            @Value("${kidstoon.providers.llm.type:gemini}") String configuredType
+    ) {
         this.primary = primary;
-        this.fallback = fallback;
+        this.mockDelegate = mockDelegate;
         this.costTracker = costTracker;
+        this.configuredType = configuredType;
         this.circuitBreaker = circuitBreakerRegistry != null
                 ? circuitBreakerRegistry.circuitBreaker("llmProvider")
                 : CircuitBreaker.ofDefaults("llmProvider");
@@ -43,67 +60,52 @@ public class ResilientLlmProvider implements LlmProvider {
 
     @Override
     public String getProviderName() {
-        return "RESILIENT_LLM[" + primary.getProviderName() + "->" + fallback.getProviderName() + "]";
+        return "RESILIENT_LLM[" + primary.getProviderName() + "]";
     }
 
     @Override
     public ScriptGenerationResult generateScript(ScriptPromptRequest request) {
-        UUID tenantId = TenantContextHolder.getTenantId().orElse(null);
-        long start = System.currentTimeMillis();
-
-        try {
-            Supplier<ScriptGenerationResult> decorated = CircuitBreaker.decorateSupplier(circuitBreaker, () -> primary.generateScript(request));
-            ScriptGenerationResult result = decorated.get();
-            long duration = System.currentTimeMillis() - start;
-
-            costTracker.recordCall(
-                    tenantId,
-                    null,
-                    "LLM",
-                    primary.getProviderName(),
-                    "GENERATE_SCRIPT",
-                    result.getPromptTokens(),
-                    result.getCandidateTokens(),
-                    1,
-                    duration,
-                    result.getCostUsd(),
-                    "SUCCESS",
-                    null
-            );
-            return result;
-
-        } catch (Exception e) {
-            log.warn("Primary LLM provider '{}' failed ({}). Failing over to '{}'",
-                    primary.getProviderName(), e.getMessage(), fallback.getProviderName());
-
-            ScriptGenerationResult fallbackResult = fallback.generateScript(request);
-            long duration = System.currentTimeMillis() - start;
-
-            costTracker.recordCall(
-                    tenantId,
-                    null,
-                    "LLM",
-                    fallback.getProviderName(),
-                    "GENERATE_SCRIPT_FALLBACK",
-                    fallbackResult.getPromptTokens(),
-                    fallbackResult.getCandidateTokens(),
-                    1,
-                    duration,
-                    fallbackResult.getCostUsd(),
-                    "FALLBACK",
-                    e.getMessage()
-            );
-            return fallbackResult;
-        }
+        return ResilientProviderSupport.execute(
+                "LLM",
+                configuredType,
+                mockDelegate != null,
+                () -> primary.generateScript(request),
+                primary.getProviderName(),
+                mockDelegate != null ? () -> mockDelegate.generateScript(request) : null,
+                mockDelegate != null ? mockDelegate.getProviderName() : "NONE",
+                "GENERATE_SCRIPT",
+                new BigDecimal("0.0100"),
+                costTracker,
+                circuitBreaker,
+                r -> r != null ? r.getPromptTokens() : 0,
+                r -> r != null ? r.getCandidateTokens() : 0,
+                r -> 1,
+                r -> r != null && r.getCostUsd() != null ? r.getCostUsd() : BigDecimal.ZERO
+        );
     }
 
     @Override
     public VisionQcResult evaluateImageQuality(byte[] imageBytes, String expectedDescriptionEn) {
+        if (ResilientProviderSupport.isMockMode(configuredType)) {
+            if (mockDelegate == null) {
+                throw new KidsToonException(ErrorCode.IMAGE_GENERATION_FAILED, "Mock QC disabled outside local/test profiles");
+            }
+            return mockDelegate.evaluateImageQuality(imageBytes, expectedDescriptionEn);
+        }
         try {
-            return primary.evaluateImageQuality(imageBytes, expectedDescriptionEn);
+            Supplier<VisionQcResult> decorated = CircuitBreaker.decorateSupplier(
+                    circuitBreaker,
+                    () -> primary.evaluateImageQuality(imageBytes, expectedDescriptionEn)
+            );
+            return decorated.get();
+        } catch (KidsToonException kex) {
+            throw kex;
         } catch (Exception e) {
-            log.warn("Primary Vision QC failed, using fallback QC: {}", e.getMessage());
-            return fallback.evaluateImageQuality(imageBytes, expectedDescriptionEn);
+            throw new KidsToonException(
+                    ErrorCode.IMAGE_GENERATION_FAILED,
+                    "Image QC unavailable — failing closed: " + e.getMessage(),
+                    e
+            );
         }
     }
 
@@ -111,9 +113,14 @@ public class ResilientLlmProvider implements LlmProvider {
     public ModerationResult moderateContent(String text) {
         try {
             return primary.moderateContent(text);
+        } catch (KidsToonException kex) {
+            throw kex;
         } catch (Exception e) {
-            log.warn("Primary Moderation failed, using fallback Moderation: {}", e.getMessage());
-            return fallback.moderateContent(text);
+            throw new KidsToonException(
+                    ErrorCode.PROMPT_SAFETY_VIOLATION,
+                    "Content safety moderation unavailable — failing closed: " + e.getMessage(),
+                    e
+            );
         }
     }
 }

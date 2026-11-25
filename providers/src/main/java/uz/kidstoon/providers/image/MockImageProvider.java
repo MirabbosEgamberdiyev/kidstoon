@@ -1,7 +1,7 @@
 package uz.kidstoon.providers.image;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import uz.kidstoon.providers.model.ImageGenerationResult;
 import uz.kidstoon.providers.model.ImagePromptRequest;
@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 
 @Slf4j
 @Service("mockImageProvider")
+@Profile({"local", "test"})
 public class MockImageProvider implements ImageProvider {
 
     @Override

@@ -123,7 +123,7 @@ kidstoon:
     per-day-usd: ${BUDGET_PER_DAY_USD:50.00}
     per-month-usd: ${BUDGET_PER_MONTH_USD:1000.00}
 
-  # Providers
+  # Providers (no mock defaults in production)
   providers:
     llm:
       type: ${LLM_PROVIDER_TYPE:gemini}
@@ -132,15 +132,15 @@ kidstoon:
       temperature: 0.7
       max-output-tokens: 8192
     music:
-      type: ${MUSIC_PROVIDER_TYPE:MOCK}
+      type: ${MUSIC_PROVIDER_TYPE:elevenlabs}
       enabled: ${MUSIC_PROVIDER_ENABLED:true}
       api-key: ${MUSIC_PROVIDER_API_KEY:}
     image:
-      type: ${IMAGE_PROVIDER_TYPE:MOCK}
+      type: ${IMAGE_PROVIDER_TYPE:imagen}
       enabled: ${IMAGE_PROVIDER_ENABLED:true}
       api-key: ${IMAGE_PROVIDER_API_KEY:}
     video:
-      type: ${VIDEO_PROVIDER_TYPE:MOCK}
+      type: ${VIDEO_PROVIDER_TYPE:kling}
       enabled: ${VIDEO_PROVIDER_ENABLED:true}
       api-key: ${VIDEO_PROVIDER_API_KEY:}
       max-concurrent: ${VIDEO_PROVIDER_MAX_CONCURRENT:3}

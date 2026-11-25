@@ -24,3 +24,13 @@ kidstoon:
 
   telegram:
     webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:local-dev-telegram-webhook-secret-token}
+
+  providers:
+    llm:
+      type: ${LLM_PROVIDER_TYPE:MOCK}
+    music:
+      type: ${MUSIC_PROVIDER_TYPE:MOCK}
+    image:
+      type: ${IMAGE_PROVIDER_TYPE:MOCK}
+    video:
+      type: ${VIDEO_PROVIDER_TYPE:MOCK}

@@ -3,17 +3,18 @@ package uz.kidstoon.pipeline.provider;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
-import uz.kidstoon.common.tenant.TenantContextHolder;
 import uz.kidstoon.domain.provider.ProviderCostTracker;
 import uz.kidstoon.providers.model.MusicGenerationResult;
 import uz.kidstoon.providers.model.MusicPromptRequest;
 import uz.kidstoon.providers.music.MusicProvider;
 
-import java.util.UUID;
-import java.util.function.Supplier;
+import java.math.BigDecimal;
 
 @Slf4j
 @Service
@@ -21,19 +22,32 @@ import java.util.function.Supplier;
 public class ResilientMusicProvider implements MusicProvider {
 
     private final MusicProvider primary;
-    private final MusicProvider fallback;
+    private final MusicProvider mockDelegate;
     private final ProviderCostTracker costTracker;
     private final CircuitBreaker circuitBreaker;
+    private final String configuredType;
 
     public ResilientMusicProvider(
-            @Qualifier("elevenLabsMusicProvider") MusicProvider primary,
-            @Qualifier("mockMusicProvider") MusicProvider fallback,
+            MusicProvider primary,
+            @Nullable MusicProvider mockDelegate,
             ProviderCostTracker costTracker,
             CircuitBreakerRegistry circuitBreakerRegistry
     ) {
+        this(primary, mockDelegate, costTracker, circuitBreakerRegistry, "elevenlabs");
+    }
+
+    @Autowired
+    public ResilientMusicProvider(
+            @Qualifier("elevenLabsMusicProvider") MusicProvider primary,
+            @Autowired(required = false) @Qualifier("mockMusicProvider") @Nullable MusicProvider mockDelegate,
+            ProviderCostTracker costTracker,
+            CircuitBreakerRegistry circuitBreakerRegistry,
+            @Value("${kidstoon.providers.music.type:elevenlabs}") String configuredType
+    ) {
         this.primary = primary;
-        this.fallback = fallback;
+        this.mockDelegate = mockDelegate;
         this.costTracker = costTracker;
+        this.configuredType = configuredType;
         this.circuitBreaker = circuitBreakerRegistry != null
                 ? circuitBreakerRegistry.circuitBreaker("musicProvider")
                 : CircuitBreaker.ofDefaults("musicProvider");
@@ -41,57 +55,27 @@ public class ResilientMusicProvider implements MusicProvider {
 
     @Override
     public String getProviderName() {
-        return "RESILIENT_MUSIC[" + primary.getProviderName() + "->" + fallback.getProviderName() + "]";
+        return "RESILIENT_MUSIC[" + primary.getProviderName() + "]";
     }
 
     @Override
     public MusicGenerationResult generateMusic(MusicPromptRequest request) {
-        UUID tenantId = TenantContextHolder.getTenantId().orElse(null);
-        long start = System.currentTimeMillis();
-
-        try {
-            Supplier<MusicGenerationResult> decorated = CircuitBreaker.decorateSupplier(circuitBreaker, () -> primary.generateMusic(request));
-            MusicGenerationResult result = decorated.get();
-            long duration = System.currentTimeMillis() - start;
-
-            costTracker.recordCall(
-                    tenantId,
-                    null,
-                    "MUSIC",
-                    primary.getProviderName(),
-                    "GENERATE_MUSIC",
-                    0,
-                    0,
-                    request.getTargetDurationSec(),
-                    duration,
-                    result.getCostUsd(),
-                    "SUCCESS",
-                    null
-            );
-            return result;
-
-        } catch (Exception e) {
-            log.warn("Primary music provider '{}' failed ({}). Failing over to '{}'",
-                    primary.getProviderName(), e.getMessage(), fallback.getProviderName());
-
-            MusicGenerationResult fallbackResult = fallback.generateMusic(request);
-            long duration = System.currentTimeMillis() - start;
-
-            costTracker.recordCall(
-                    tenantId,
-                    null,
-                    "MUSIC",
-                    fallback.getProviderName(),
-                    "GENERATE_MUSIC_FALLBACK",
-                    0,
-                    0,
-                    request.getTargetDurationSec(),
-                    duration,
-                    fallbackResult.getCostUsd(),
-                    "FALLBACK",
-                    e.getMessage()
-            );
-            return fallbackResult;
-        }
+        return ResilientProviderSupport.execute(
+                "MUSIC",
+                configuredType,
+                mockDelegate != null,
+                () -> primary.generateMusic(request),
+                primary.getProviderName(),
+                mockDelegate != null ? () -> mockDelegate.generateMusic(request) : null,
+                mockDelegate != null ? mockDelegate.getProviderName() : "NONE",
+                "GENERATE_MUSIC",
+                new BigDecimal("0.1000"),
+                costTracker,
+                circuitBreaker,
+                r -> 0,
+                r -> 0,
+                r -> request.getTargetDurationSec(),
+                r -> r != null && r.getCostUsd() != null ? r.getCostUsd() : BigDecimal.ZERO
+        );
     }
 }

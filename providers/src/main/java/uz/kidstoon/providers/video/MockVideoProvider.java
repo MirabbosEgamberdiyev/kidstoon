@@ -1,7 +1,7 @@
 package uz.kidstoon.providers.video;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import uz.kidstoon.providers.model.VideoGenerationResult;
 import uz.kidstoon.providers.model.VideoPromptRequest;
@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 
 @Slf4j
 @Service("mockVideoProvider")
+@Profile({"local", "test"})
 public class MockVideoProvider implements VideoProvider {
 
     @Override

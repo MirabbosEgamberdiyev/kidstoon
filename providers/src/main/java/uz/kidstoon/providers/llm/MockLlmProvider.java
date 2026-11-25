@@ -1,7 +1,7 @@
 package uz.kidstoon.providers.llm;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import uz.kidstoon.providers.model.ModerationResult;
 import uz.kidstoon.providers.model.ScriptGenerationResult;
@@ -13,6 +13,7 @@ import java.util.List;
 
 @Slf4j
 @Service("mockLlmProvider")
+@Profile({"local", "test"})
 public class MockLlmProvider implements LlmProvider {
 
     @Override
