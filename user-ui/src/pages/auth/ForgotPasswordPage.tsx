@@ -15,16 +15,13 @@ export const ForgotPasswordPage: React.FC = () => {
     setLoading(true);
 
     try {
-      // Mock call or actual endpoint if exists
       await apiClient('/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({ email }),
-      }).catch(() => {
-        // Fallback gracefully even if mailer isn't active
       });
       setIsSubmitted(true);
-    } catch (err: any) {
-      setError(err.message || 'Xatolik yuz berdi');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Parolni tiklash so'rovini yuborib bo'lmadi");
     } finally {
       setLoading(false);
     }

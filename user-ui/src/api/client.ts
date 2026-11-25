@@ -79,7 +79,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
-    public details?: any
+    public details?: Record<string, unknown>
   ) {
     super(message);
     this.name = 'ApiError';
@@ -122,19 +122,20 @@ export async function apiClient<T>(
   }
 
   if (!response.ok) {
-    let errorJson: any = {};
+    let errorJson: Record<string, unknown> = {};
     try {
-      errorJson = await response.json();
+      errorJson = (await response.json()) as Record<string, unknown>;
     } catch {
       // not JSON
     }
 
-    throw new ApiError(
-      response.status,
-      errorJson.code || 'UNKNOWN_ERROR',
-      errorJson.message || `Request failed with HTTP ${response.status}`,
-      errorJson
-    );
+    const code = typeof errorJson.code === 'string' ? errorJson.code : 'UNKNOWN_ERROR';
+    const message =
+      (typeof errorJson.message === 'string' && errorJson.message) ||
+      (typeof errorJson.detail === 'string' && errorJson.detail) ||
+      `Request failed with HTTP ${response.status}`;
+
+    throw new ApiError(response.status, code, message, errorJson);
   }
 
   if (response.status === 204) {

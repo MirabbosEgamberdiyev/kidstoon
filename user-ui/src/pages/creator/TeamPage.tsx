@@ -1,58 +1,56 @@
-import React, { useState } from 'react';
-import { Building, UserPlus, Shield, Trash2, Mail, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { UserPlus, AlertCircle } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
+import { TenantMemberDto } from '../../types/api';
 
 export const TeamPage: React.FC = () => {
-  const { activeTenant, user } = useAuth();
-  const [members, setMembers] = useState([
-    {
-      id: "mem-1",
-      displayName: user?.displayName || "Sardorbek",
-      email: user?.email || "owner@kidstoon.uz",
-      role: "OWNER",
-      status: "ACTIVE",
-    },
-    {
-      id: "mem-2",
-      displayName: "Madina Alimova",
-      email: "madina@animator.uz",
-      role: "CREATOR",
-      status: "ACTIVE",
-    },
-  ]);
+  const { activeTenant } = useAuth();
+  const [members, setMembers] = useState<TenantMemberDto[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('CREATOR');
-  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadMembers = async () => {
+    setLoadingList(true);
+    setError(null);
+    try {
+      const list = await apiClient<TenantMemberDto[]>('/tenants/members');
+      setMembers(Array.isArray(list) ? list : []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Jamoa a'zolarini yuklab bo'lmadi");
+    } finally {
+      setLoadingList(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadMembers();
+  }, [activeTenant?.id]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail) return;
-    setLoading(true);
+    if (!inviteEmail.trim()) return;
+    setError(null);
+    setSubmitting(true);
 
     try {
-      await apiClient('/tenants/members/invite', {
+      await apiClient('/tenants/invite', {
         method: 'POST',
-        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
-      }).catch(() => {});
-
-      setMembers([
-        ...members,
-        {
-          id: "mem-" + Date.now(),
-          displayName: inviteEmail.split('@')[0],
-          email: inviteEmail,
-          role: inviteRole,
-          status: "INVITED",
-        },
-      ]);
+        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+      });
       setInviteModalOpen(false);
       setInviteEmail('');
+      await loadMembers();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Taklifnoma yuborishda xatolik yuz berdi");
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
@@ -62,43 +60,52 @@ export const TeamPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Jamoa a'zolari (Workspace)
+              Jamoa a’zolari (Workspace)
             </h1>
             <p className="text-xs text-slate-500">
-              "{activeTenant?.name || 'Mening Studiyam'}" ishchi maydonidagi hamkasblar
+              “{activeTenant?.name || 'Ishchi maydon'}” hamkasblari
             </p>
           </div>
 
           <button
+            type="button"
             onClick={() => setInviteModalOpen(true)}
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow transition-colors"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Yangi a'zo taklif qilish</span>
+            <span>Yangi a’zo taklif qilish</span>
           </button>
         </div>
 
-        {/* Members Table */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {members.map((mem) => (
-              <div
-                key={mem.id}
-                className="p-5 flex items-center justify-between gap-4 text-xs"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 font-bold flex items-center justify-center">
-                    {mem.displayName.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-white">
-                      {mem.displayName}
-                    </div>
-                    <div className="text-slate-400">{mem.email}</div>
-                  </div>
-                </div>
+        {error && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
 
-                <div className="flex items-center gap-4">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          {loadingList ? (
+            <div className="p-8 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+          ) : members.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">Jamoa a’zolari topilmadi.</div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {members.map((mem) => (
+                <div key={mem.id} className="p-5 flex items-center justify-between gap-4 text-xs">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900 text-indigo-600 dark:text-indigo-400 font-bold flex items-center justify-center">
+                      {(mem.displayName || mem.email).charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="font-bold text-slate-900 dark:text-white">{mem.displayName}</div>
+                      <div className="text-slate-400">{mem.email}</div>
+                    </div>
+                  </div>
+
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                       mem.role === 'OWNER'
@@ -108,28 +115,17 @@ export const TeamPage: React.FC = () => {
                   >
                     {mem.role}
                   </span>
-
-                  {mem.role !== 'OWNER' && (
-                    <button
-                      onClick={() => setMembers(members.filter((m) => m.id !== mem.id))}
-                      className="p-1 text-slate-400 hover:text-red-500"
-                      title="O'chirish"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Invite Modal */}
         {inviteModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Jamoaga a'zo taklif qilish
+                Jamoaga a’zo taklif qilish
               </h3>
 
               <form onSubmit={handleInvite} className="space-y-4 text-xs">
@@ -149,16 +145,16 @@ export const TeamPage: React.FC = () => {
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Roli
+                    Rol
                   </label>
                   <select
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                   >
-                    <option value="CREATOR">Creator (Video yaratish va tahrirlash)</option>
-                    <option value="ADMIN">Admin (Kanal ulash va a'zolarni boshqarish)</option>
-                    <option value="VIEWER">Viewer (Faqat ko'rish huquqi)</option>
+                    <option value="CREATOR">CREATOR</option>
+                    <option value="ADMIN">ADMIN</option>
+                    <option value="VIEWER">VIEWER</option>
                   </select>
                 </div>
 
@@ -172,10 +168,10 @@ export const TeamPage: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold"
+                    disabled={submitting}
+                    className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50"
                   >
-                    {loading ? 'Yuborilmoqda...' : 'Taklifnoma yuborish'}
+                    {submitting ? 'Yuborilmoqda...' : 'Taklif yuborish'}
                   </button>
                 </div>
               </form>

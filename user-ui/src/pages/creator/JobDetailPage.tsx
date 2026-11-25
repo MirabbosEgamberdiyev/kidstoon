@@ -1,151 +1,312 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-  Sparkles,
   ArrowLeft,
   CheckCircle2,
-  Clock,
   RotateCw,
   AlertCircle,
-  Play,
   Download,
-  Share2,
   Edit3,
   Check,
   RefreshCw,
   Tv,
   Film,
-  Music,
-  Youtube,
-  ShieldCheck,
+  XCircle,
+  Radio,
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { apiClient } from '../../api/client';
+import {
+  JobDetailResponse,
+  JobStatusSseEvent,
+  ParsedScriptPayload,
+  ParsedScriptScene,
+} from '../../types/api';
+import { computeProgressFromJob, useJobProgressEvents } from '../../hooks/useJobProgress';
+
+function parseScriptJson(raw: string | null): ParsedScriptPayload {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as ParsedScriptPayload;
+  } catch {
+    return { narration: raw };
+  }
+}
 
 export const JobDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
 
-  const [loading, setLoading] = useState(false);
-  const [jobStatus, setJobStatus] = useState<'SCRIPT_READY' | 'RUNNING' | 'COMPLETED' | 'FAILED'>('SCRIPT_READY');
-  const [progressPercent, setProgressPercent] = useState(35);
+  const [detail, setDetail] = useState<JobDetailResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [liveProgressOverride, setLiveProgressOverride] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'script' | 'scenes' | 'preview' | 'youtube'>('script');
 
   // Script editing state
-  const [scriptNarration, setScriptNarration] = useState(
-    "Qalin yam-yashil o'rmonda mitti ayiqcha yashar ekan. Uning qorni doim to'q, o'zi esa quvnoq ekan..."
-  );
-  const [songLyrics, setSongLyrics] = useState(
-    "Ayiqchamiz mitti-yu, qorni esa to'q,\nAsal izlab o'rmonda, hech tinimi yo'q!\nKapalaklar do'stidir, qushlar bilan bir,\nHar kun yangi sarguzasht, o'rmon to'la sir!"
-  );
+  const [parsedScript, setParsedScript] = useState<ParsedScriptPayload>({});
+  const [scriptNarration, setScriptNarration] = useState('');
+  const [songLyrics, setSongLyrics] = useState('');
   const [scriptSaved, setScriptSaved] = useState(false);
+  const [savingScript, setSavingScript] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [mutatingJob, setMutatingJob] = useState(false);
+  const [regeneratingSceneIndex, setRegeneratingSceneIndex] = useState<number | null>(null);
 
-  // Scenes list
-  const [scenes, setScenes] = useState([
-    {
-      index: 0,
-      title: "1-sahna: Quyoshli tong va uyg'onish",
-      prompt: "Quyosh nurlari daraxtlar orasidan tushmoqda, mitti ayiqcha uychasidan chiqib quchoq ochmoqda, Pixar 3D uslubi",
-      duration: "00:04",
-      imageStatus: "READY",
-      regenerating: false,
-    },
-    {
-      index: 1,
-      title: "2-sahna: Asal qidirish va kapalaklar",
-      prompt: "Ayiqcha gulzor bo'ylab yugurmoqda, atrofida rang-barang kapalaklar uchmoqda, quvnoq tabassum",
-      duration: "00:05",
-      imageStatus: "READY",
-      regenerating: false,
-    },
-    {
-      index: 2,
-      title: "3-sahna: Do'stlar bilan uchrashuv",
-      prompt: "Kichik qushcha daraxt shoxida qo'shiq aytmoqda, ayiqcha unga qo'l silkitmoqda, iliq ranglar",
-      duration: "00:06",
-      imageStatus: "READY",
-      regenerating: false,
-    },
-  ]);
-
-  // Handle Save Script
-  const handleSaveScript = async () => {
+  const loadJobDetail = useCallback(async (silent = false) => {
+    if (!id) return;
+    if (!silent) {
+      setLoading(true);
+    }
     try {
-      await apiClient(`/jobs/${id}/script`, {
+      const data = await apiClient<JobDetailResponse>(`/jobs/${id}`);
+      setDetail(data);
+      setError(null);
+      const parsed = parseScriptJson(data.scriptJson);
+      setParsedScript(parsed);
+      setScriptNarration(typeof parsed.narration === 'string' ? parsed.narration : '');
+      const lyricsText =
+        typeof parsed.lyrics === 'string'
+          ? parsed.lyrics
+          : typeof parsed.songLyrics === 'string'
+            ? parsed.songLyrics
+            : '';
+      setSongLyrics(lyricsText);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Vazifa ma'lumotlarini yuklab bo'lmadi");
+    } finally {
+      if (!silent) {
+        setLoading(false);
+      }
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadJobDetail(false);
+  }, [loadJobDetail]);
+
+  const handleSseEvent = useCallback(
+    (ev: JobStatusSseEvent) => {
+      if (typeof ev.progressPercent === 'number') {
+        setLiveProgressOverride(ev.progressPercent);
+      }
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              job: {
+                ...prev.job,
+                status: ev.newStatus ?? prev.job.status,
+                currentStage: ev.currentStage ?? prev.job.currentStage,
+              },
+            }
+          : prev
+      );
+      void loadJobDetail(true);
+    },
+    [loadJobDetail]
+  );
+
+  const handlePollRefresh = useCallback(() => {
+    void loadJobDetail(true);
+  }, [loadJobDetail]);
+
+  const { sseConnected } = useJobProgressEvents(
+    id,
+    detail?.job.status,
+    handleSseEvent,
+    handlePollRefresh
+  );
+
+  const handleSaveScript = async () => {
+    if (!id) return;
+    setActionError(null);
+    setSavingScript(true);
+    try {
+      const updatedPayload: ParsedScriptPayload = {
+        ...parsedScript,
+        narration: scriptNarration,
+        lyrics: songLyrics,
+      };
+      const updated = await apiClient<JobDetailResponse>(`/jobs/${id}/script`, {
         method: 'PUT',
         body: JSON.stringify({
-          narration: scriptNarration,
-          songLyrics,
+          scriptJson: JSON.stringify(updatedPayload),
         }),
-      }).catch(() => {});
+      });
+      setDetail(updated);
       setScriptSaved(true);
       setTimeout(() => setScriptSaved(false), 2500);
-    } catch {
-      // ignore
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Ssenariyni saqlashda xatolik yuz berdi");
+    } finally {
+      setSavingScript(false);
     }
   };
 
-  // Handle Approve Script
-  const handleApproveScript = async () => {
+  const handleApproveScriptOrPublish = async () => {
+    if (!id || !detail) return;
+    setActionError(null);
     setApproving(true);
     try {
-      await apiClient(`/jobs/${id}/script/approve`, {
-        method: 'POST',
-      }).catch(() => {});
-      setJobStatus('RUNNING');
-      setProgressPercent(50);
+      const endpoint =
+        detail.job.status === 'AWAITING_APPROVAL' ? `/jobs/${id}/approve` : `/jobs/${id}/script/approve`;
+      await apiClient(endpoint, { method: 'POST', body: JSON.stringify({ approved: true }) });
+      await loadJobDetail(true);
       setActiveTab('scenes');
-    } catch {
-      setJobStatus('RUNNING');
-      setActiveTab('scenes');
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Tasdiqlashda xatolik yuz berdi');
     } finally {
       setApproving(false);
     }
   };
 
-  // Handle Regenerate Scene
-  const handleRegenerateScene = async (sceneIndex: number) => {
-    setScenes((prev) =>
-      prev.map((s) => (s.index === sceneIndex ? { ...s, regenerating: true } : s))
-    );
-
+  const handleCancelJob = async () => {
+    if (!id) return;
+    setActionError(null);
+    setMutatingJob(true);
     try {
-      await apiClient(`/jobs/${id}/scenes/${sceneIndex}/regenerate`, {
-        method: 'POST',
-      }).catch(() => {});
+      await apiClient(`/jobs/${id}/cancel`, { method: 'POST' });
+      await loadJobDetail(true);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Vazifani bekor qilishda xatolik');
     } finally {
-      setTimeout(() => {
-        setScenes((prev) =>
-          prev.map((s) => (s.index === sceneIndex ? { ...s, regenerating: false } : s))
-        );
-      }, 1500);
+      setMutatingJob(false);
     }
   };
 
-  // Handle Download Video
-  const handleDownload = async () => {
+  const handleRetryJob = async () => {
+    if (!id) return;
+    setActionError(null);
+    setMutatingJob(true);
     try {
-      const res = await apiClient<{ downloadUrl: string }>(`/jobs/${id}/download`).catch(() => ({
-        downloadUrl: '#',
-      }));
-      if (res.downloadUrl && res.downloadUrl !== '#') {
-        window.open(res.downloadUrl, '_blank');
-      } else {
-        alert("Video yuklab olish havolasi yaratildi!");
-      }
-    } catch {
-      alert("Yuklab olish havolasini olishda xatolik yuz berdi");
+      await apiClient(`/jobs/${id}/retry`, { method: 'POST' });
+      await loadJobDetail(true);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Vazifani qayta urinishda xatolik');
+    } finally {
+      setMutatingJob(false);
     }
   };
+
+  const handleRegenerateScene = async (scene: ParsedScriptScene) => {
+    if (!id) return;
+    setActionError(null);
+    setRegeneratingSceneIndex(scene.sceneIndex);
+    try {
+      await apiClient(`/jobs/${id}/scenes/${scene.sceneIndex}/regenerate`, {
+        method: 'POST',
+        body: JSON.stringify({
+          promptEn: scene.visualPromptEn || '',
+          regenerateImage: true,
+          regenerateVideo: false,
+        }),
+      });
+      await loadJobDetail(true);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Sahnani qayta generatsiya qilishda xatolik');
+    } finally {
+      setRegeneratingSceneIndex(null);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!id) return;
+    setActionError(null);
+    try {
+      const res = await apiClient<{ downloadUrl: string }>(`/jobs/${id}/download`);
+      if (!res.downloadUrl) {
+        throw new Error('Yuklab olish havolasi qaytarilmadi');
+      }
+      window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Yuklab olish havolasini olishda xatolik yuz berdi');
+    }
+  };
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500">
+          <RotateCw className="w-7 h-7 animate-spin text-indigo-600" />
+          <p className="text-xs font-bold">Vazifa tafsilotlari yuklanmoqda...</p>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (error || !detail) {
+    return (
+      <AppLayout>
+        <div className="max-w-xl mx-auto py-12 space-y-4">
+          <div
+            role="alert"
+            className="p-5 rounded-3xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs flex items-start gap-3"
+          >
+            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            <div className="space-y-2">
+              <p className="font-bold">{error || 'Vazifa topilmadi'}</p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void loadJobDetail(false)}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold"
+                >
+                  Qayta urinish
+                </button>
+                <Link to="/app/videos" className="font-bold underline">
+                  Videolar ro‘yxatiga qaytish
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  const { job, assets, distributionTargets } = detail;
+  const computedProgress = computeProgressFromJob(job.status, job.currentStage);
+  const progressPercent = liveProgressOverride ?? computedProgress;
+  const scenes: ParsedScriptScene[] = Array.isArray(parsedScript.scenes) ? parsedScript.scenes : [];
+  const renderAssets = assets.filter((a) => a.type === 'RENDER');
+  const sceneImageMap = new Map(
+    assets.filter((a) => a.type === 'SCENE_IMAGE' && a.sceneIndex != null).map((a) => [a.sceneIndex!, a])
+  );
+  const isTerminal =
+    job.status === 'COMPLETED' ||
+    job.status === 'FAILED' ||
+    job.status === 'CANCELLED' ||
+    job.status === 'MODERATION_BLOCKED';
 
   return (
     <AppLayout>
       <div className="space-y-6 max-w-5xl mx-auto">
+        {actionError && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="font-bold underline"
+            >
+              Yopish
+            </button>
+          </div>
+        )}
+
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
               to="/app/videos"
+              aria-label="Videolar ro'yxatiga qaytish"
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -153,18 +314,41 @@ export const JobDetailPage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-                  Sehrli Ayiqcha va Yangi Yil Ertagi
+                  {job.topic}
                 </h1>
-                <span className="text-xs font-mono text-slate-400">#{id?.slice(0, 8)}</span>
+                <span className="text-xs font-mono text-slate-400">#{job.id.slice(0, 8)}</span>
               </div>
               <p className="text-xs text-slate-500">
-                16:9 Landscape & 9:16 Shorts • O'zbekcha • 3D Pixar Style
+                {(job.requestedFormats || []).join(', ')} • {job.language.toUpperCase()} • {job.publishMode}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {job.status === 'FAILED' && (
+              <button
+                type="button"
+                onClick={handleRetryJob}
+                disabled={mutatingJob}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Qayta urinish</span>
+              </button>
+            )}
+            {!isTerminal && (
+              <button
+                type="button"
+                onClick={handleCancelJob}
+                disabled={mutatingJob}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 dark:border-red-900 text-red-600 text-xs font-bold hover:bg-red-50 disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Bekor qilish</span>
+              </button>
+            )}
             <button
+              type="button"
               onClick={handleDownload}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700"
             >
@@ -172,10 +356,9 @@ export const JobDetailPage: React.FC = () => {
               <span>Yuklab olish</span>
             </button>
             <button
-              onClick={() => {
-                setJobStatus(jobStatus === 'SCRIPT_READY' ? 'RUNNING' : 'COMPLETED');
-                setProgressPercent(jobStatus === 'SCRIPT_READY' ? 75 : 100);
-              }}
+              type="button"
+              onClick={() => void loadJobDetail(true)}
+              aria-label="Vazifa holatini yangilash"
               className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               title="Yangilash"
             >
@@ -188,8 +371,16 @@ export const JobDetailPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between text-xs font-bold">
             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
-              <RotateCw className="w-4 h-4 animate-spin" />
-              <span>Jarayon: {jobStatus === 'SCRIPT_READY' ? 'Ssenariy tasdiqlash kutilmoqda' : jobStatus === 'RUNNING' ? 'Kadrlarni generatsiya qilish va renderlash' : 'Tayyor'}</span>
+              {!isTerminal && <RotateCw className="w-4 h-4 animate-spin" />}
+              <span>
+                Holat: {job.status} {job.currentStage ? `(${job.currentStage})` : ''}
+              </span>
+              {!isTerminal && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
+                  <Radio className="w-3 h-3" />
+                  {sseConnected ? 'Jonli SSE' : 'Polling'}
+                </span>
+              )}
             </div>
             <span className="text-slate-900 dark:text-white font-mono">{progressPercent}%</span>
           </div>
@@ -201,29 +392,36 @@ export const JobDetailPage: React.FC = () => {
             />
           </div>
 
+          {job.errorMessage && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-xs">
+              <strong>Xato ({job.errorCode || 'ERR'}):</strong> {job.errorMessage}
+            </div>
+          )}
+
           {/* Stepper sub-badges */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] font-semibold pt-1 text-slate-400">
-            <div className="flex items-center gap-1 text-emerald-500 font-bold">
+            <div className={`flex items-center gap-1 ${progressPercent >= 20 ? 'text-emerald-500 font-bold' : ''}`}>
               <CheckCircle2 className="w-3.5 h-3.5" /> 1. Ssenariy
             </div>
-            <div className={`flex items-center gap-1 ${progressPercent >= 40 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 2. Rasm kadrlar
+            <div className={`flex items-center gap-1 ${progressPercent >= 50 ? 'text-emerald-500 font-bold' : ''}`}>
+              <CheckCircle2 className="w-3.5 h-3.5" /> 2. Musiqa &amp; Qahramon
             </div>
-            <div className={`flex items-center gap-1 ${progressPercent >= 60 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 3. Musiqa & Ovoz
+            <div className={`flex items-center gap-1 ${progressPercent >= 68 ? 'text-emerald-500 font-bold' : ''}`}>
+              <CheckCircle2 className="w-3.5 h-3.5" /> 3. Rasm &amp; Kadrlar
             </div>
-            <div className={`flex items-center gap-1 ${progressPercent >= 80 ? 'text-emerald-500 font-bold' : ''}`}>
+            <div className={`flex items-center gap-1 ${progressPercent >= 90 ? 'text-emerald-500 font-bold' : ''}`}>
               <CheckCircle2 className="w-3.5 h-3.5" /> 4. Video montaj
             </div>
             <div className={`flex items-center gap-1 ${progressPercent === 100 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 5. YouTube e'lon
+              <CheckCircle2 className="w-3.5 h-3.5" /> 5. YouTube e‘lon
             </div>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
           <button
+            type="button"
             onClick={() => setActiveTab('script')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'script'
@@ -231,9 +429,10 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Ssenariy & Qo'shiq matni
+            Ssenariy &amp; Qo‘shiq matni
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('scenes')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'scenes'
@@ -241,9 +440,10 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Sahnalar to'ri (Scenes Grid)
+            Sahnalar to‘ri ({scenes.length})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('preview')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'preview'
@@ -251,9 +451,10 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Video Player
+            Video Player ({renderAssets.length})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('youtube')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'youtube'
@@ -261,7 +462,7 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            YouTube taqsimoti
+            YouTube taqsimoti ({distributionTargets.length})
           </button>
         </div>
 
@@ -274,27 +475,40 @@ export const JobDetailPage: React.FC = () => {
                   AI tomonidan tuzilgan ssenariy
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Matnni tahrirlashingiz va video generatsiyasini tasdiqlashingiz mumkin.
+                  {detail.scriptJson
+                    ? 'Matnni tahrirlashingiz va tasdiqlashingiz mumkin.'
+                    : 'Ssenariy hali generatsiya qilinmoqda...'}
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={handleSaveScript}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50"
+                  disabled={savingScript || !detail.scriptJson}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-50"
                 >
                   {scriptSaved ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Edit3 className="w-3.5 h-3.5" />}
-                  <span>{scriptSaved ? 'Saqlandi!' : 'O‘zgarishlarni saqlash'}</span>
+                  <span>{scriptSaved ? 'Saqlandi!' : "O‘zgarishlarni saqlash"}</span>
                 </button>
 
-                <button
-                  onClick={handleApproveScript}
-                  disabled={approving}
-                  className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-xs font-extrabold shadow-md hover:opacity-95"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{approving ? 'Tasdiqlanmoqda...' : 'Ssenariyni tasdiqlash & Boshlash'}</span>
-                </button>
+                {(job.status === 'SCRIPT_READY' || job.status === 'AWAITING_APPROVAL') && (
+                  <button
+                    type="button"
+                    onClick={handleApproveScriptOrPublish}
+                    disabled={approving}
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 text-white text-xs font-extrabold shadow-md hover:opacity-95 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {approving
+                        ? 'Tasdiqlanmoqda...'
+                        : job.status === 'AWAITING_APPROVAL'
+                          ? 'YouTube ga nashrni tasdiqlash'
+                          : 'Ssenariyni tasdiqlash'}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -313,7 +527,7 @@ export const JobDetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Qofiyali bolalar qo'shig'i (Song Lyrics)
+                  Qofiyali bolalar qo‘shig‘i (Song Lyrics)
                 </label>
                 <textarea
                   rows={6}
@@ -331,132 +545,167 @@ export const JobDetailPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Sahnalar ro'yxati (Kadrlar)
+                Sahnalar ro‘yxati (Kadrlar)
               </h3>
               <span className="text-xs text-slate-500">
                 Har bir sahnani alohida qayta generatsiya qilish mumkin
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {scenes.map((scene) => (
-                <div
-                  key={scene.index}
-                  className="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="h-44 bg-gradient-to-tr from-amber-400 via-pink-500 to-indigo-600 relative p-4 flex flex-col justify-between text-white">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="px-2 py-0.5 rounded-md bg-black/40 backdrop-blur-sm font-bold">
-                          {scene.duration}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white font-bold text-[10px]">
-                          {scene.imageStatus}
-                        </span>
-                      </div>
-                      <div className="text-center font-bold text-sm bg-black/30 backdrop-blur-sm p-1.5 rounded-xl">
-                        {scene.title}
-                      </div>
-                    </div>
-
-                    <div className="p-4 space-y-2">
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        "{scene.prompt}"
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      onClick={() => handleRegenerateScene(scene.index)}
-                      disabled={scene.regenerating}
-                      className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
+            {scenes.length === 0 ? (
+              <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                Hozircha sahnalar yaratilmagan. Ssenariy bosqichi yakunlangach bu yerda ko‘rinadi.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {scenes.map((scene) => {
+                  const asset = sceneImageMap.get(scene.sceneIndex);
+                  const isRegen = regeneratingSceneIndex === scene.sceneIndex;
+                  return (
+                    <div
+                      key={scene.sceneIndex}
+                      className="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
                     >
-                      <RotateCw className={`w-3.5 h-3.5 ${scene.regenerating ? 'animate-spin text-indigo-600' : ''}`} />
-                      <span>{scene.regenerating ? 'Kadr yangilanmoqda...' : 'Sahnani qayta yaratish'}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                      <div>
+                        <div className="h-44 bg-slate-900 relative flex flex-col justify-between text-white overflow-hidden">
+                          {asset?.presignedUrl ? (
+                            <img
+                              src={asset.presignedUrl}
+                              alt={scene.title || `Sahna ${scene.sceneIndex}`}
+                              className="absolute inset-0 w-full h-full object-cover"
+                            />
+                          ) : null}
+                          <div className="relative z-10 p-3 flex justify-between items-center text-xs">
+                            <span className="px-2 py-0.5 rounded-md bg-black/50 backdrop-blur-sm font-bold">
+                              #{scene.sceneIndex} {scene.durationSec ? `• ${scene.durationSec}s` : ''}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-600/90 text-white font-bold text-[10px]">
+                              {asset ? 'READY' : 'PENDING'}
+                            </span>
+                          </div>
+                          <div className="relative z-10 m-3 text-center font-bold text-xs bg-black/45 backdrop-blur-sm p-1.5 rounded-xl">
+                            {scene.title || `Sahna ${scene.sceneIndex}`}
+                          </div>
+                        </div>
+
+                        <div className="p-4 space-y-2">
+                          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {scene.visualPromptEn || scene.narration || 'Prompt mavjud emas'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-4 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => void handleRegenerateScene(scene)}
+                          disabled={isRegen}
+                          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
+                        >
+                          <RotateCw className={`w-3.5 h-3.5 ${isRegen ? 'animate-spin text-indigo-600' : ''}`} />
+                          <span>{isRegen ? 'Kadr yangilanmoqda...' : 'Sahnani qayta yaratish'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* TAB 3: VIDEO PLAYERS */}
         {activeTab === 'preview' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* 16:9 Landscape Player */}
-            <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
-                  <Tv className="w-4 h-4 text-indigo-500" />
-                  <span>16:9 Landshaft Video (Full HD)</span>
-                </div>
-                <span className="text-xs text-slate-400">02:15</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {renderAssets.length === 0 ? (
+              <div className="md:col-span-2 bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
+                Tayyor render qilingan video hali mavjud emas. Render bosqichi yakunlangach player faollashadi.
               </div>
-
-              <div className="aspect-video rounded-2xl bg-slate-950 relative flex items-center justify-center text-white overflow-hidden group">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-white shadow-lg cursor-pointer group-hover:scale-110 transition-transform">
-                  <Play className="w-7 h-7 fill-white translate-x-0.5" />
+            ) : (
+              renderAssets.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
+                      {asset.format === 'SHORTS_9_16' ? (
+                        <Film className="w-4 h-4 text-pink-500" />
+                      ) : (
+                        <Tv className="w-4 h-4 text-indigo-500" />
+                      )}
+                      <span>{asset.format || 'VIDEO'} ({asset.language?.toUpperCase() || 'UZ'})</span>
+                    </div>
+                    {asset.sizeBytes ? (
+                      <span className="text-xs text-slate-400">
+                        {(asset.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                      </span>
+                    ) : null}
+                  </div>
+                  {asset.presignedUrl ? (
+                    <video
+                      controls
+                      preload="metadata"
+                      src={asset.presignedUrl}
+                      className="w-full rounded-2xl bg-slate-950 max-h-96"
+                    />
+                  ) : (
+                    <div className="p-6 text-center text-xs text-slate-400">Video havolasi yaratilmadi</div>
+                  )}
                 </div>
-              </div>
-            </div>
-
-            {/* 9:16 Shorts Player */}
-            <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
-                  <Film className="w-4 h-4 text-pink-500" />
-                  <span>9:16 Shorts</span>
-                </div>
-                <span className="text-xs text-slate-400">00:58</span>
-              </div>
-
-              <div className="aspect-[9/16] max-h-96 mx-auto rounded-2xl bg-slate-950 relative flex items-center justify-center text-white overflow-hidden group">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-500 to-pink-500 flex items-center justify-center text-white shadow-lg cursor-pointer group-hover:scale-110 transition-transform">
-                  <Play className="w-6 h-6 fill-white translate-x-0.5" />
-                </div>
-              </div>
-            </div>
+              ))
+            )}
           </div>
         )}
 
         {/* TAB 4: YOUTUBE DISTRIBUTION */}
         {activeTab === 'youtube' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  YouTube ga yuklash holati
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Resumable upload va avtomatik metadata taqsimoti.
-                </p>
-              </div>
-
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Muvaffaqiyatli yuklangan
-              </span>
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                YouTube ga yuklash holati
+              </h3>
+              <p className="text-xs text-slate-500">
+                Resumable upload va avtomatik metadata taqsimoti.
+              </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3 text-xs">
-              <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">Maqsadli kanal:</span>
-                <span className="font-bold text-slate-900 dark:text-white">Bolajon TV</span>
+            {distributionTargets.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-400">
+                Ushbu vazifa uchun YouTube taqsimot kanallari biriktirilmagan.
               </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">YouTube Video ID:</span>
-                <span className="font-mono text-indigo-600 dark:text-indigo-400">yt_kids_video_9823</span>
+            ) : (
+              <div className="space-y-4">
+                {distributionTargets.map((target) => (
+                  <div
+                    key={target.id}
+                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs"
+                  >
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-500">Kanal / Format:</span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {target.channelTitle} • {target.format} ({target.language.toUpperCase()})
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-500">Holat:</span>
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{target.status}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-500">YouTube Video ID:</span>
+                      <span className="font-mono text-slate-900 dark:text-white">
+                        {target.youtubeVideoId || '—'}
+                      </span>
+                    </div>
+                    {target.lastError && (
+                      <div className="text-red-600 dark:text-red-400 pt-1">
+                        Xato: {target.lastError}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">COPPA Belgisi:</span>
-                <span className="font-bold text-emerald-600">selfDeclaredMadeForKids=true</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">AI Media Ochiqligi:</span>
-                <span className="font-bold text-emerald-600">containsSyntheticMedia=true</span>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>

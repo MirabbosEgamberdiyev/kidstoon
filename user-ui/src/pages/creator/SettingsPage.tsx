@@ -1,30 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   ShieldCheck,
   Send,
   Key,
-  Webhook,
-  PlusCircle,
-  Copy,
-  Check,
   Trash2,
   ExternalLink,
-  QrCode,
-  Lock,
+  AlertCircle,
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
+import {
+  ApiKeyCreatedResponse,
+  ApiKeyResponse,
+  MfaSetupResponse,
+  WebhookResponse,
+} from '../../types/api';
+
+type SettingsTab = 'profile' | 'security' | 'telegram' | 'developer';
 
 export const SettingsPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, activeTenant } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'telegram' | 'developer'>('profile');
-
-  // Profile Form
-  const [displayName, setDisplayName] = useState(user?.displayName || '');
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
   // 2FA Setup State
   const [mfaQrUri, setMfaQrUri] = useState<string | null>(null);
@@ -32,106 +31,156 @@ export const SettingsPage: React.FC = () => {
   const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
   const [mfaVerifyCode, setMfaVerifyCode] = useState('');
   const [mfaEnabledSuccess, setMfaEnabledSuccess] = useState(false);
+  const [mfaError, setMfaError] = useState<string | null>(null);
 
   // Telegram Pairing
   const [telegramPairToken, setTelegramPairToken] = useState<string | null>(null);
-  const [telegramConnected, setTelegramConnected] = useState(false);
+  const [telegramDeepLink, setTelegramDeepLink] = useState<string | null>(null);
+  const [telegramError, setTelegramError] = useState<string | null>(null);
+  const [copiedPair, setCopiedPair] = useState(false);
 
-  // API Keys
-  const [apiKeys, setApiKeys] = useState([
-    {
-      id: "key-1",
-      name: "Zapier Production Key",
-      prefix: "kt_live_9a8b...",
-      createdAt: "2026-03-01",
-    },
-  ]);
+  // API Keys & Webhooks
+  const [apiKeys, setApiKeys] = useState<ApiKeyResponse[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
-
-  // Webhooks
-  const [webhooks, setWebhooks] = useState([
-    {
-      id: "wh-1",
-      targetUrl: "https://api.mycrm.uz/webhooks/kidstoon",
-      events: ["job.completed", "job.failed"],
-      status: "ACTIVE",
-    },
-  ]);
+  const [webhooks, setWebhooks] = useState<WebhookResponse[]>([]);
   const [newWebhookUrl, setNewWebhookUrl] = useState('');
+  const [devError, setDevError] = useState<string | null>(null);
 
-  const [mfaError, setMfaError] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== 'developer') return;
+    let active = true;
+    const loadDeveloper = async () => {
+      setDevError(null);
+      try {
+        const [keysRes, hooksRes] = await Promise.all([
+          apiClient<ApiKeyResponse[]>('/api-keys'),
+          apiClient<WebhookResponse[]>('/webhooks'),
+        ]);
+        if (!active) return;
+        setApiKeys(Array.isArray(keysRes) ? keysRes : []);
+        setWebhooks(Array.isArray(hooksRes) ? hooksRes : []);
+      } catch (err: unknown) {
+        if (!active) return;
+        setDevError(err instanceof Error ? err.message : "Developer sozlamalarini yuklab bo'lmadi");
+      }
+    };
+    void loadDeveloper();
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
-  // Setup 2FA
   const handleStartMfaSetup = async () => {
     setMfaError(null);
     try {
-      const res = await apiClient<any>('/auth/mfa/setup', { method: 'POST' });
+      const res = await apiClient<MfaSetupResponse>('/auth/mfa/setup', { method: 'POST' });
       setMfaSecret(res.secret);
       setMfaQrUri(res.qrCodeUri);
       setMfaRecoveryCodes(res.recoveryCodes || []);
-    } catch (err: any) {
-      setMfaError(err?.message || '2FA sozlashni boshlab bo‘lmadi');
+    } catch (err: unknown) {
+      setMfaError(err instanceof Error ? err.message : '2FA sozlashni boshlab bo‘lmadi');
     }
   };
 
-  // Enable 2FA (server reads pending secret & recovery codes from session state; client sends only verification OTP)
   const handleEnableMfa = async (e: React.FormEvent) => {
     e.preventDefault();
     setMfaError(null);
     try {
       await apiClient('/auth/mfa/enable', {
         method: 'POST',
-        body: JSON.stringify({
-          code: mfaVerifyCode,
-        }),
+        body: JSON.stringify({ code: mfaVerifyCode }),
       });
       setMfaEnabledSuccess(true);
       setMfaQrUri(null);
       setMfaSecret(null);
-    } catch (err: any) {
-      setMfaError(err?.message || '2FA tasdiqlash kodi noto‘g‘ri');
+    } catch (err: unknown) {
+      setMfaError(err instanceof Error ? err.message : '2FA tasdiqlash kodi noto‘g‘ri');
     }
   };
 
-  // Generate Telegram Pair Token
   const handleGenerateTelegramToken = async () => {
-    const res = await apiClient<any>('/notifications/telegram/pair-token', { method: 'POST' });
-    setTelegramPairToken(res.token);
+    setTelegramError(null);
+    try {
+      const res = await apiClient<{ pairingToken?: string; token?: string; deepLink?: string }>(
+        '/notifications/telegram/token',
+        { method: 'POST' }
+      );
+      const tokenVal = res.pairingToken || res.token;
+      if (!tokenVal) {
+        throw new Error('Telegram ulanish tokeni qaytarilmadi');
+      }
+      setTelegramPairToken(tokenVal);
+      setTelegramDeepLink(res.deepLink || `https://t.me/kidstoon_bot?start=${tokenVal}`);
+    } catch (err: unknown) {
+      setTelegramError(err instanceof Error ? err.message : 'Telegram tokenini olishda xatolik');
+    }
   };
 
-  // Create API Key
   const handleCreateApiKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newKeyName) return;
-    const raw = "kt_live_" + Math.random().toString(36).substring(2, 18) + Math.random().toString(36).substring(2, 18);
-    setCreatedRawKey(raw);
-    setApiKeys([
-      ...apiKeys,
-      {
-        id: "key-" + Date.now(),
-        name: newKeyName,
-        prefix: raw.slice(0, 14) + "...",
-        createdAt: "Hozirgina",
-      },
-    ]);
-    setNewKeyName('');
+    if (!newKeyName.trim()) return;
+    setDevError(null);
+    try {
+      const created = await apiClient<ApiKeyCreatedResponse>('/api-keys', {
+        method: 'POST',
+        body: JSON.stringify({ name: newKeyName.trim(), scopes: 'jobs:read,jobs:write' }),
+      });
+      setCreatedRawKey(created.rawKey);
+      setApiKeys((prev) => [
+        {
+          id: created.id,
+          name: created.name,
+          keyPrefix: created.keyPrefix,
+          scopes: created.scopes,
+          revoked: false,
+          createdAt: created.createdAt,
+        },
+        ...prev,
+      ]);
+      setNewKeyName('');
+    } catch (err: unknown) {
+      setDevError(err instanceof Error ? err.message : 'API kalit yaratishda xatolik');
+    }
   };
 
-  // Create Webhook
-  const handleCreateWebhook = (e: React.FormEvent) => {
+  const handleRevokeApiKey = async (id: string) => {
+    setDevError(null);
+    try {
+      await apiClient(`/api-keys/${id}`, { method: 'DELETE' });
+      setApiKeys((prev) => prev.filter((item) => item.id !== id));
+    } catch (err: unknown) {
+      setDevError(err instanceof Error ? err.message : 'API kalitni bekor qilishda xatolik');
+    }
+  };
+
+  const handleCreateWebhook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newWebhookUrl) return;
-    setWebhooks([
-      ...webhooks,
-      {
-        id: "wh-" + Date.now(),
-        targetUrl: newWebhookUrl,
-        events: ["job.completed", "job.failed"],
-        status: "ACTIVE",
-      },
-    ]);
-    setNewWebhookUrl('');
+    if (!newWebhookUrl.trim()) return;
+    setDevError(null);
+    try {
+      const created = await apiClient<WebhookResponse>('/webhooks', {
+        method: 'POST',
+        body: JSON.stringify({
+          url: newWebhookUrl.trim(),
+          events: 'job.completed,job.failed',
+        }),
+      });
+      setWebhooks((prev) => [created, ...prev]);
+      setNewWebhookUrl('');
+    } catch (err: unknown) {
+      setDevError(err instanceof Error ? err.message : 'Webhook qo‘shishda xatolik');
+    }
+  };
+
+  const handleDeleteWebhook = async (id: string) => {
+    setDevError(null);
+    try {
+      await apiClient(`/webhooks/${id}`, { method: 'DELETE' });
+      setWebhooks((prev) => prev.filter((item) => item.id !== id));
+    } catch (err: unknown) {
+      setDevError(err instanceof Error ? err.message : 'Webhookni o‘chirishda xatolik');
+    }
   };
 
   return (
@@ -142,23 +191,25 @@ export const SettingsPage: React.FC = () => {
             Sozlamalar va Integratsiyalar
           </h1>
           <p className="text-xs text-slate-500">
-            Shaxsiy profil, xavfsizlik (2FA), Telegram bildirishnomalar va API kalitlari
+            Profil ma’lumotlari, xavfsizlik (2FA), Telegram bildirishnomalar va API kalitlari
           </p>
         </div>
 
-        {/* Tab Buttons */}
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          {[
-            { id: 'profile', label: 'Profil sozlamalari', icon: User },
-            { id: 'security', label: '2FA Xavfsizlik', icon: ShieldCheck },
-            { id: 'telegram', label: 'Telegram bildirishnomalar', icon: Send },
-            { id: 'developer', label: 'API Kalitlar & Webhooklar', icon: Key },
-          ].map((tab) => {
+          {(
+            [
+              { id: 'profile', label: 'Profil', icon: User },
+              { id: 'security', label: '2FA Xavfsizlik', icon: ShieldCheck },
+              { id: 'telegram', label: 'Telegram bildirishnomalar', icon: Send },
+              { id: 'developer', label: 'API Kalitlar & Webhooklar', icon: Key },
+            ] as const
+          ).map((tab) => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                   activeTab === tab.id
                     ? 'bg-indigo-600 text-white shadow-sm'
@@ -172,58 +223,32 @@ export const SettingsPage: React.FC = () => {
           })}
         </div>
 
-        {/* TAB 1: PROFILE */}
         {activeTab === 'profile' && (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Shaxsiy ma'lumotlar
-            </h3>
-
-            {profileSaved && (
-              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 text-xs font-bold">
-                ✓ Profil muvaffaqiyatli saqlandi!
-              </div>
-            )}
-
-            <div className="space-y-4 text-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-xl space-y-4 text-xs">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Hisob ma’lumotlari</h3>
+            <div className="space-y-3">
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Ism va familiya
-                </label>
-                <input
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-indigo-500"
-                />
+                <div className="font-bold text-slate-500">Ism</div>
+                <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                  {user?.displayName || '—'}
+                </div>
               </div>
-
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Elektron pochta (O'zgartirib bo'lmaydi)
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={user?.email || 'user@kidstoon.uz'}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 opacity-70"
-                />
+                <div className="font-bold text-slate-500">Elektron pochta</div>
+                <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                  {user?.email || '—'}
+                </div>
               </div>
-
-              <button
-                onClick={() => {
-                  setProfileSaved(true);
-                  setTimeout(() => setProfileSaved(false), 2000);
-                }}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold"
-              >
-                Saqlash
-              </button>
+              <div>
+                <div className="font-bold text-slate-500">Faol ishchi maydon (Tenant)</div>
+                <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
+                  {activeTenant?.name || '—'} ({activeTenant?.role || '—'})
+                </div>
+              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 2: SECURITY & 2FA */}
         {activeTab === 'security' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl space-y-6">
             <div className="flex items-center justify-between">
@@ -232,25 +257,25 @@ export const SettingsPage: React.FC = () => {
                   Ikki bosqichli himoya (2FA TOTP)
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Google Authenticator yoki Apple Passwords orqali har safar tizimga kirishda 6 xonali kod bilan himoyalang.
+                  Authenticator ilovasi orqali hisobingizni himoyalang.
                 </p>
               </div>
-
-              {mfaEnabledSuccess || user?.mfaEnabled ? (
+              {(mfaEnabledSuccess || user?.mfaEnabled) && (
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-                  Yoqilgan (Himoyalangan)
+                  Yoqilgan
                 </span>
-              ) : null}
+              )}
             </div>
 
             {mfaError && (
-              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-medium">
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs">
                 {mfaError}
               </div>
             )}
 
             {!mfaQrUri && !mfaEnabledSuccess && !user?.mfaEnabled && (
               <button
+                type="button"
                 onClick={handleStartMfaSetup}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow hover:bg-indigo-700"
               >
@@ -264,14 +289,12 @@ export const SettingsPage: React.FC = () => {
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
                   1. Authenticator ilovangiz bilan ushbu maxfiy kalitni kiriting:
                 </div>
-
                 <div className="p-3 bg-white dark:bg-slate-900 rounded-xl font-mono text-center text-sm font-bold tracking-widest text-indigo-600 dark:text-indigo-400 border">
                   {mfaSecret}
                 </div>
-
                 <div>
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                    2. Zaxira tiklash kodlarini saqlab oling (10 ta):
+                    2. Zaxira tiklash kodlarini saqlab oling:
                   </div>
                   <div className="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 p-3 rounded-xl border">
                     {mfaRecoveryCodes.map((rc, idx) => (
@@ -279,10 +302,9 @@ export const SettingsPage: React.FC = () => {
                     ))}
                   </div>
                 </div>
-
                 <form onSubmit={handleEnableMfa} className="space-y-3 pt-2">
                   <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
-                    3. Ilovangizdagi 6 xonali tasdiqlash kodini kiriting:
+                    3. 6 xonali tasdiqlash kodi:
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -292,13 +314,13 @@ export const SettingsPage: React.FC = () => {
                       value={mfaVerifyCode}
                       onChange={(e) => setMfaVerifyCode(e.target.value)}
                       placeholder="123456"
-                      className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border text-center font-mono font-bold tracking-widest text-sm focus:ring-2 focus:ring-indigo-500"
+                      className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border text-center font-mono font-bold tracking-widest text-sm"
                     />
                     <button
                       type="submit"
                       className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
                     >
-                      Tasdiqlash & Faollashtirish
+                      Tasdiqlash &amp; Faollashtirish
                     </button>
                   </div>
                 </form>
@@ -307,89 +329,75 @@ export const SettingsPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: TELEGRAM NOTIFICATIONS */}
         {activeTab === 'telegram' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl space-y-6">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Telegram Bildirishnomalari
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Multfilm render bo'lib tayyor bo'lganda yoki YouTube ga muvaffaqiyatli yuklanganda Telegram botimiz sizga xabar yuboradi.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">
-                  <Send className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                    @KidsToonBot bilan bog'lanish
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    Bitta bosish bilan hisobingizni Telegram profilingizga ulang.
-                  </p>
-                </div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Telegram Bildirishnomalari
+            </h3>
+            {telegramError && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">
+                {telegramError}
               </div>
-
-              {!telegramPairToken ? (
-                <button
-                  onClick={handleGenerateTelegramToken}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
-                >
-                  Ulanish tokenini olish
-                </button>
-              ) : (
-                <div className="space-y-3 pt-2">
-                  <div className="text-xs text-slate-600 dark:text-slate-300">
-                    Telegramda botni oching va quyidagi ulanish buyrug'ini yuboring:
-                  </div>
-                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border font-mono text-xs flex items-center justify-between">
-                    <span>/pair {telegramPairToken}</span>
-                    <button
-                      onClick={() => alert("Nusxalandi!")}
-                      className="text-indigo-600 font-bold"
-                    >
-                      Nusxalash
-                    </button>
-                  </div>
+            )}
+            {!telegramPairToken ? (
+              <button
+                type="button"
+                onClick={handleGenerateTelegramToken}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+              >
+                Ulanish tokenini olish
+              </button>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border font-mono flex items-center justify-between">
+                  <span>/start {telegramPairToken}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(`/start ${telegramPairToken}`);
+                      setCopiedPair(true);
+                      setTimeout(() => setCopiedPair(false), 2000);
+                    }}
+                    className="text-indigo-600 font-bold"
+                  >
+                    {copiedPair ? 'Nusxalandi' : 'Nusxalash'}
+                  </button>
+                </div>
+                {telegramDeepLink && (
                   <a
-                    href={`https://t.me/kidstoon_bot?start=${telegramPairToken}`}
+                    href={telegramDeepLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:underline"
+                    className="inline-flex items-center gap-1.5 font-bold text-indigo-600 hover:underline"
                   >
-                    <span>To'g'ridan-to'g'ri Telegramda ochish</span>
+                    <span>Telegram botda ochish</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* TAB 4: DEVELOPER API KEYS & WEBHOOKS */}
         {activeTab === 'developer' && (
           <div className="space-y-6">
-            {/* API Keys */}
+            {devError && (
+              <div role="alert" className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4" />
+                <span>{devError}</span>
+              </div>
+            )}
+
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    API Kalitlari (X-API-Key)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    KidsToon Studio API orqali dasturiy ravishda multfilmlar yaratish uchun xavfsiz kalitlar.
-                  </p>
-                </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">API Kalitlari</h3>
+                <p className="text-xs text-slate-500">Server tomonida generatsiya qilinadigan kalitlar.</p>
               </div>
 
               {createdRawKey && (
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2">
                   <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    ⚠️ Ushbu maxfiy kalitni saqlab oling! U boshqa ko'rsatilmaydi:
+                    Ushbu maxfiy kalitni saqlab oling! U boshqa ko‘rsatilmaydi:
                   </div>
                   <div className="p-2 bg-white dark:bg-slate-900 rounded-lg font-mono text-xs select-all border">
                     {createdRawKey}
@@ -403,8 +411,8 @@ export const SettingsPage: React.FC = () => {
                   required
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="Kalit nomi (masalan: Zapier Integratsiyasi)"
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500"
+                  placeholder="Kalit nomi"
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                 />
                 <button
                   type="submit"
@@ -415,33 +423,36 @@ export const SettingsPage: React.FC = () => {
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
-                {apiKeys.map((k) => (
-                  <div key={k.id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-bold text-slate-900 dark:text-white">{k.name}</div>
-                      <div className="font-mono text-slate-400 text-[11px]">{k.prefix} • {k.createdAt}</div>
+                {apiKeys.length === 0 ? (
+                  <div className="py-4 text-xs text-slate-400">API kalitlari mavjud emas.</div>
+                ) : (
+                  apiKeys.map((k) => (
+                    <div key={k.id} className="py-3 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white">{k.name}</div>
+                        <div className="font-mono text-slate-400 text-[11px]">
+                          {k.keyPrefix} • {new Date(k.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleRevokeApiKey(k.id)}
+                        className="p-1 text-slate-400 hover:text-red-500"
+                        title="Bekor qilish"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      onClick={() => setApiKeys(apiKeys.filter((item) => item.id !== k.id))}
-                      className="p-1 text-slate-400 hover:text-red-500"
-                      title="Bekor qilish"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
 
-            {/* Outbound Webhooks */}
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Chiquvchi Webhooklar (HMAC-SHA256)
+                  Chiquvchi Webhooklar
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Video holati o'zgarganda (job.completed, job.failed) serveringizga HTTP POST bildirishnoma yuboriladi.
-                </p>
               </div>
 
               <form onSubmit={handleCreateWebhook} className="flex gap-2">
@@ -451,32 +462,37 @@ export const SettingsPage: React.FC = () => {
                   value={newWebhookUrl}
                   onChange={(e) => setNewWebhookUrl(e.target.value)}
                   placeholder="https://myserver.uz/api/webhooks/kidstoon"
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                 />
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
                 >
-                  + Webhook qo'shish
+                  + Webhook qo‘shish
                 </button>
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
-                {webhooks.map((w) => (
-                  <div key={w.id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-mono font-bold text-slate-900 dark:text-white">{w.targetUrl}</div>
-                      <div className="text-slate-400 text-[11px] mt-0.5">Voqealar: {w.events.join(', ')}</div>
+                {webhooks.length === 0 ? (
+                  <div className="py-4 text-xs text-slate-400">Webhooklar qo‘shilmagan.</div>
+                ) : (
+                  webhooks.map((w) => (
+                    <div key={w.id} className="py-3 flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">{w.url}</div>
+                        <div className="text-slate-400 text-[11px] mt-0.5">Voqealar: {w.events}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteWebhook(w.id)}
+                        className="p-1 text-slate-400 hover:text-red-500"
+                        title="O'chirish"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      onClick={() => setWebhooks(webhooks.filter((item) => item.id !== w.id))}
-                      className="p-1 text-slate-400 hover:text-red-500"
-                      title="O'chirish"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

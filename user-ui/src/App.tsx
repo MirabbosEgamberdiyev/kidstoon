@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { I18nProvider } from './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sparkles } from 'lucide-react';
 
 // Public pages
@@ -70,10 +71,11 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
 
 export const App: React.FC = () => {
   return (
-    <I18nProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
+    <ErrorBoundary>
+      <I18nProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
             {/* Public Marketing */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/pricing" element={<PricingPage />} />
@@ -196,6 +198,7 @@ export const App: React.FC = () => {
         </BrowserRouter>
       </AuthProvider>
     </I18nProvider>
+    </ErrorBoundary>
   );
 };
 
