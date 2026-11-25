@@ -41,8 +41,8 @@ export const LoginPage: React.FC = () => {
       } else if (res.step === 'AUTHENTICATED') {
         navigate('/');
       }
-    } catch (err: any) {
-      setError(err.message || 'Login failed');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setIsLoading(false);
     }
@@ -59,8 +59,8 @@ export const LoginPage: React.FC = () => {
     try {
       await completeEnrollment(mfaToken, totpCode, mustChangePassword ? newPassword : undefined);
       navigate('/');
-    } catch (err: any) {
-      setError(err.message || 'Failed to complete enrollment');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to complete enrollment');
     } finally {
       setIsLoading(false);
     }
@@ -74,8 +74,8 @@ export const LoginPage: React.FC = () => {
     try {
       await verifyMfa(mfaToken, totpCode);
       navigate('/');
-    } catch (err: any) {
-      setError(err.message || 'Invalid 2FA code');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Invalid 2FA code');
     } finally {
       setIsLoading(false);
     }

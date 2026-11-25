@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StaffAuthProvider } from './context/StaffAuthContext';
 import { Layout } from './components/layout/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Pages
 import { LoginPage } from './pages/LoginPage';
@@ -23,9 +24,10 @@ import { StaffManagementPage } from './pages/StaffManagementPage';
 
 export const App: React.FC = () => {
   return (
-    <StaffAuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <ErrorBoundary>
+      <StaffAuthProvider>
+        <BrowserRouter>
+          <Routes>
           {/* Public login realm with 2-step TOTP MFA */}
           <Route path="/login" element={<LoginPage />} />
 
@@ -53,6 +55,7 @@ export const App: React.FC = () => {
         </Routes>
       </BrowserRouter>
     </StaffAuthProvider>
+    </ErrorBoundary>
   );
 };
 

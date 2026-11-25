@@ -98,8 +98,8 @@ export const TenantsPage: React.FC = () => {
         setReason('');
         setFeedbackMsg(null);
       }, 1200);
-    } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Operation failed' });
+    } catch (err: unknown) {
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Operation failed' });
     } finally {
       setActionLoading(false);
     }

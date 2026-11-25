@@ -152,7 +152,7 @@ export const AnnouncementsPage: React.FC = () => {
                 </label>
                 <select
                   value={type}
-                  onChange={(e) => setType(e.target.value as any)}
+                  onChange={(e) => setType(e.target.value as 'INFO' | 'WARNING' | 'ALERT')}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
                 >
                   <option value="INFO">INFO (General updates &amp; tips)</option>
