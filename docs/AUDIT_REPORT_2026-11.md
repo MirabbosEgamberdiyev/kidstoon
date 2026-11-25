@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — Stage 1 da tuzatilgan va testlar bilan tasdiqlangan · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1 / Stage 2) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -59,7 +59,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 
 ### P0 — Zudlik bilan (prod'ga chiqishni bloklaydi)
 
-**P0-1 ❌ [Ochiq — Stage 2] Butun tizim bo'ylab IDOR — tenantlararo to'liq kirish**
+**P0-1 ✅ [Tuzatildi — Stage 2] Butun tizim bo'ylab IDOR — tenantlararo to'liq kirish**
 - `api/.../controller/JobController.java:272,309,355,373,420,452,486,628` — `videoJobRepository.findById(id)`, tenant tekshiruvi yo'q (get, approve, reject, cancel, retry, download).
 - `SeriesController.java:39`, `YouTubeController.java:98,119` — `findAll()` barcha tenantlarning ma'lumotini qaytaradi.
 - `AssetController.java:39,48` — istalgan asset uchun presigned URL.
@@ -127,7 +127,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 
 | # | Muammo | Joy |
 |---|---|---|
-| P1-1 ❌ | Job progress/SSE va `/actuator/**` autentifikatsiyasiz; `health show-details: always`, prometheus internetga ochiq | `SecurityConfig.java:76-78`, `application.yml:82-90` |
+| P1-1 ⏳ | Job progress/SSE va `/actuator/**` autentifikatsiyasiz; `health show-details: always`, prometheus internetga ochiq *(Stage 2 SSE auth + DB bir martalik `sse_ticket` ✅ / Stage 11 actuator/prometheus ❌)* | `SecurityConfig.java`, `application.yml:82-90` |
 | P1-2 ✅ | Account lockout va refresh-reuse detection ishlamaydi — `RuntimeException` throw qilinganda saqlangan hisoblagich rollback bo'ladi | `AuthService.java:127-136`, `RefreshTokenService.java:73-78` |
 | P1-3 ✅ | MFA tiketi access token sifatida qabul qilinadi (bir xil kalit, `typ` claim yo'q) — faqat parol bilan kirish | `AuthService.java:316`, `JwtAuthFilter` |
 | P1-4 ✅ | MFA: secret va recovery kodlarni klient tanlaydi; ochiq matnda saqlanadi; TOTP replay; urinishlar limiti yo'q | `AuthService.java:256-267`, `UserAccount.java:66-72` |
@@ -135,15 +135,15 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-6 ✅ | Staff audit log noto'g'ri odamga yoziladi — principal null, "jadvaldagi birinchi staff"ga fallback | `StaffBillingController.java:225-233` |
 | P1-7 ✅ | Refresh suspended/o'chirilgan/tenantdan chiqarilgan foydalanuvchiga 30 kungacha VIEWER kirish beradi | `AuthService.java:116,208-209` |
 | P1-8 ❌ | To'lov nomuvofiqliklari: Payme cancel kreditlarni qaytarib olmaydi; Click/Stripe CANCELLED buyurtmani tiriltiradi; Stripe'da timestamp tolerance yo'q | `PaymeMerchantService.java:256`, `ClickShopService.java:150`, `StripePaymentService.java:146` |
-| P1-9 ❌ | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
-| P1-10 ❌ | Controllerlar JPA entity qaytaradi → `Membership.user` orqali `passwordHash`, `mfaSecret` sizishi mumkin | `TenantController.java:31,37,43` |
+| P1-9 ⏳ | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi *(Stage 2 RabbitMQ `tenantId` & AOP kontekst ✅ / Stage 5 provayder & byudjet ❌)* | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
+| P1-10 ✅ | Controllerlar JPA entity qaytaradi (`TenantController`, `StaffAdminController` DTO'ga o'tkazildi, secretlarga `@JsonIgnore` qo'yildi) | `TenantController.java`, `StaffAdminController.java` |
 | P1-11 ❌ | Parallel stage'lar state machine bilan to'qnashadi (MUSIC CHARACTERS'dan oldin tugasa → exception → cheksiz retry) | `JobStateMachine.java:59-69`, `MusicStageWorker.java:140` |
 | P1-12 ❌ | FFmpeg timeout hech qachon ishlamaydi — stdout EOF gacha o'qiladi, keyin `waitFor` | `render/.../ffmpeg/ProcessExecutor.java:31-38` |
 | P1-13 ❌ | Stage workerlar redelivery'da idempotent emas → pullik provayder qayta chaqiriladi, dublikat Asset; ack commit'dan oldin | `RenderStageWorker.java:91-99,304` |
 | P1-14 ❌ | Pipeline yiqilganda kredit qaytarilmaydi (email esa "qaytarildi" deydi) | `StuckJobWatchdog.java:92-95`, workerlar |
 | P1-15 ❌ | Har qanday vaqtinchalik xato (timeout/5xx) YouTube hisobini NEEDS_RECONNECT qiladi; `invalid_grant` farqlanmaydi | `GoogleOAuthService.java:218-222` |
-| P1-16 ❌ | YouTube hisobi upsert global `google_subject` bo'yicha → B tenant A ning tokenini ustidan yozadi | `GoogleOAuthService.java:144-152` |
-| P1-17 ❌ | Presigned URL tenant tekshiruvi `jobs/...` kalitlar uchun early-return qiladi | `TenantStorageKeyResolver.java:42-45` |
+| P1-16 ✅ | YouTube hisobi upsert `(tenant_id, google_subject)` bo'yicha tenantga bog'landi (`V13`, `GoogleOAuthService`) | `GoogleOAuthService.java`, `V13` |
+| P1-17 ✅ | Presigned URL va S3 kalit tekshiruvi barcha obyektlarda `tenants/{tenantId}/...` prefiksini majburiy qildi (15m TTL) | `TenantStorageKeyResolver.java` |
 | P1-18 ❌ | Provayder HTTP chaqiruvlarida timeout yo'q, `.block()` muddatsiz → listener thread va DB ulanishi abadiy band | `providers/.../config/WebClientConfig.java:12-19` |
 | P1-19 ❌ | Kling klip yuklab olish doim yiqiladi (256KB `maxInMemorySize`) → jimgina Ken Burns | `KlingVideoProvider.java:~84-88` |
 | P1-20 ❌ | yml'dagi listener sozlamalari e'tiborsiz (prefetch 250, concurrency 1) — factory configurer'siz yasalgan | `RabbitMqTopologyConfig.java:55-69` |
