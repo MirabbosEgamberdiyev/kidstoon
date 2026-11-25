@@ -47,6 +47,10 @@ spring:
     username: ${SPRING_RABBITMQ_USERNAME:${RABBITMQ_USER:kidstoon}}
     password: ${SPRING_RABBITMQ_PASSWORD:${RABBITMQ_PASSWORD:}}
     virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         acknowledge-mode: manual

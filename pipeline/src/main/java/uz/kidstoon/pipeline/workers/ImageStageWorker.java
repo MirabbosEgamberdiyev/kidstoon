@@ -178,7 +178,7 @@ public class ImageStageWorker {
 
             // Enqueue CLIPS stage
             outboxService.publish(
-                    "VideoJob", job.getId().toString(), "STAGE_READY",
+                    "VideoJob", job.getId().toString(), "StageExecutionEvent",
                     StageExecutionEvent.builder()
                             .jobId(job.getId())
                             .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
@@ -189,7 +189,7 @@ public class ImageStageWorker {
             );
 
             outboxService.publish(
-                    "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                    "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                     JobStatusChangedEvent.builder()
                             .jobId(job.getId())
                             .previousStatus(JobStatus.MUSIC_READY)

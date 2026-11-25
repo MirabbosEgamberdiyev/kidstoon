@@ -190,7 +190,7 @@ public class CharacterStageWorker {
             stageRunRepository.save(run);
 
             outboxService.publish(
-                    "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                    "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                     JobStatusChangedEvent.builder()
                             .jobId(job.getId())
                             .previousStatus(JobStatus.SCRIPT_READY)

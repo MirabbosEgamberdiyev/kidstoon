@@ -11,20 +11,25 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.common.enums.AssetType;
+import uz.kidstoon.common.enums.DistributionStatus;
 import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.PublishMode;
 import uz.kidstoon.common.enums.StageStatus;
 import uz.kidstoon.common.enums.StageType;
 import uz.kidstoon.common.enums.VideoFormat;
+import uz.kidstoon.common.events.DistributionTriggerEvent;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
+import uz.kidstoon.common.messaging.PipelineQueues;
 import uz.kidstoon.common.util.HashUtils;
 import uz.kidstoon.domain.entity.Asset;
+import uz.kidstoon.domain.entity.DistributionTarget;
 import uz.kidstoon.domain.entity.JobStageRun;
 import uz.kidstoon.domain.entity.Script;
 import uz.kidstoon.domain.entity.VideoJob;
 import uz.kidstoon.domain.outbox.OutboxService;
 import uz.kidstoon.domain.repository.AssetRepository;
+import uz.kidstoon.domain.repository.DistributionTargetRepository;
 import uz.kidstoon.domain.repository.JobStageRunRepository;
 import uz.kidstoon.domain.repository.ScriptRepository;
 import uz.kidstoon.domain.repository.VideoJobRepository;
@@ -56,6 +61,7 @@ public class RenderStageWorker {
     private final VideoJobRepository jobRepository;
     private final ScriptRepository scriptRepository;
     private final AssetRepository assetRepository;
+    private final DistributionTargetRepository targetRepository;
     private final JobStageRunRepository stageRunRepository;
     private final FFmpegCommandBuilder commandBuilder;
     private final ProcessExecutor processExecutor;
@@ -297,23 +303,35 @@ public class RenderStageWorker {
             run.setProvider("FFMPEG_6");
             stageRunRepository.save(run);
 
-            // If publishMode is not REQUIRE_APPROVAL, dispatch to distribution worker immediately
+            // If publishMode is not REQUIRE_APPROVAL, dispatch per-target DistributionTriggerEvent immediately
             if (nextStatus == JobStatus.DISTRIBUTING) {
-                outboxService.publish(
-                        "VideoJob", job.getId().toString(), "STAGE_READY",
-                        StageExecutionEvent.builder()
-                                .jobId(job.getId())
-                                .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
-                                .stage(StageType.DISTRIBUTION)
-                                .attempt(1)
-                                .inputHash(job.getId().toString())
-                                .build()
-                );
+                List<DistributionTarget> targets = targetRepository.findByJobId(job.getId());
+                if (targets.isEmpty()) {
+                    log.warn("Job {} entered DISTRIBUTING with zero DistributionTarget rows", job.getId());
+                } else {
+                    for (DistributionTarget target : targets) {
+                        if (target.getStatus() == DistributionStatus.PLANNED || target.getStatus() == DistributionStatus.QUEUED) {
+                            outboxService.publishEvent(
+                                    "DistributionTriggerEvent",
+                                    target.getId().toString(),
+                                    DistributionTriggerEvent.builder()
+                                            .targetId(target.getId())
+                                            .jobId(job.getId())
+                                            .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
+                                            .channelId(target.getChannel().getId())
+                                            .format(target.getFormat())
+                                            .language(target.getLanguage())
+                                            .timestamp(Instant.now())
+                                            .build()
+                            );
+                        }
+                    }
+                }
             }
 
             // Publish status changed event for Web UI
             outboxService.publish(
-                    "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                    "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                     JobStatusChangedEvent.builder()
                             .jobId(job.getId())
                             .previousStatus(JobStatus.CLIPS_READY)

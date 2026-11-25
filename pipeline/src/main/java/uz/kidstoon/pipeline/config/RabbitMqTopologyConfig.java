@@ -1,5 +1,6 @@
 package uz.kidstoon.pipeline.config;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -8,33 +9,37 @@ import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import uz.kidstoon.common.messaging.PipelineQueues;
 import uz.kidstoon.common.tracing.RabbitMQTraceContextAccessor;
 
 import java.util.Map;
 
+@Slf4j
 @Configuration
 public class RabbitMqTopologyConfig {
 
-    public static final String PIPELINE_EXCHANGE = "kidstoon.pipeline";
-    public static final String PIPELINE_DLX = "kidstoon.pipeline.dlx";
+    public static final String PIPELINE_EXCHANGE = PipelineQueues.PIPELINE_EXCHANGE;
+    public static final String PIPELINE_DLX = PipelineQueues.PIPELINE_DLX;
 
     // Stage Queues
-    public static final String QUEUE_SCRIPT = "pipeline.script";
-    public static final String QUEUE_CHARACTERS = "pipeline.characters";
-    public static final String QUEUE_MUSIC = "pipeline.music";
-    public static final String QUEUE_IMAGES = "pipeline.images";
-    public static final String QUEUE_CLIPS = "pipeline.clips";
-    public static final String QUEUE_RENDER = "pipeline.render";
-    public static final String QUEUE_DISTRIBUTION = "pipeline.distribution";
+    public static final String QUEUE_SCRIPT = PipelineQueues.QUEUE_SCRIPT;
+    public static final String QUEUE_CHARACTERS = PipelineQueues.QUEUE_CHARACTERS;
+    public static final String QUEUE_MUSIC = PipelineQueues.QUEUE_MUSIC;
+    public static final String QUEUE_IMAGES = PipelineQueues.QUEUE_IMAGES;
+    public static final String QUEUE_CLIPS = PipelineQueues.QUEUE_CLIPS;
+    public static final String QUEUE_RENDER = PipelineQueues.QUEUE_RENDER;
+    public static final String QUEUE_DISTRIBUTION = PipelineQueues.QUEUE_DISTRIBUTION;
+    public static final String QUEUE_JOB_STATUS = PipelineQueues.QUEUE_JOB_STATUS;
 
     // Routing Keys
-    public static final String RK_SCRIPT = "stage.script";
-    public static final String RK_CHARACTERS = "stage.characters";
-    public static final String RK_MUSIC = "stage.music";
-    public static final String RK_IMAGES = "stage.images";
-    public static final String RK_CLIPS = "stage.clips";
-    public static final String RK_RENDER = "stage.render";
-    public static final String RK_DISTRIBUTION = "stage.distribution";
+    public static final String RK_SCRIPT = PipelineQueues.RK_SCRIPT;
+    public static final String RK_CHARACTERS = PipelineQueues.RK_CHARACTERS;
+    public static final String RK_MUSIC = PipelineQueues.RK_MUSIC;
+    public static final String RK_IMAGES = PipelineQueues.RK_IMAGES;
+    public static final String RK_CLIPS = PipelineQueues.RK_CLIPS;
+    public static final String RK_RENDER = PipelineQueues.RK_RENDER;
+    public static final String RK_DISTRIBUTION = PipelineQueues.RK_DISTRIBUTION;
+    public static final String RK_JOB_STATUS = PipelineQueues.RK_JOB_STATUS;
 
     @Bean
     public MessageConverter jackson2JsonMessageConverter() {
@@ -45,6 +50,17 @@ public class RabbitMqTopologyConfig {
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter messageConverter) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setMessageConverter(messageConverter);
+        template.setMandatory(true);
+        template.setConfirmCallback((correlationData, ack, cause) -> {
+            if (!ack) {
+                log.error("RabbitMQ broker NACKed message correlationId={}, cause={}",
+                        correlationData != null ? correlationData.getId() : "null", cause);
+            }
+        });
+        template.setReturnsCallback(returned -> log.error(
+                "RabbitMQ unroutable message returned: exchange={}, routingKey={}, replyCode={}, replyText={}",
+                returned.getExchange(), returned.getRoutingKey(), returned.getReplyCode(), returned.getReplyText()
+        ));
         template.setBeforePublishPostProcessors(message -> {
             RabbitMQTraceContextAccessor.injectTraceContext(message.getMessageProperties().getHeaders(), null);
             return message;
@@ -163,4 +179,10 @@ public class RabbitMqTopologyConfig {
     public Binding distributionBinding() { return BindingBuilder.bind(distributionQueue()).to(pipelineExchange()).with(RK_DISTRIBUTION); }
     @Bean
     public Binding distributionDlqBinding() { return BindingBuilder.bind(distributionDlq()).to(deadLetterExchange()).with(RK_DISTRIBUTION + ".dlq"); }
+
+    // 8. Job Status / SSE Progress Events Queue
+    @Bean
+    public Queue jobStatusQueue() { return QueueBuilder.durable(QUEUE_JOB_STATUS).build(); }
+    @Bean
+    public Binding jobStatusBinding() { return BindingBuilder.bind(jobStatusQueue()).to(pipelineExchange()).with(RK_JOB_STATUS); }
 }

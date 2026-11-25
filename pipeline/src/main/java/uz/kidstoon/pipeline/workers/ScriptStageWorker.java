@@ -154,7 +154,7 @@ public class ScriptStageWorker {
         java.util.UUID tenantId = job.getTenant() != null ? job.getTenant().getId() : null;
         // Enqueue CHARACTERS stage
         outboxService.publish(
-                "VideoJob", job.getId().toString(), "STAGE_READY",
+                "VideoJob", job.getId().toString(), "StageExecutionEvent",
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
                         .tenantId(tenantId)
@@ -166,7 +166,7 @@ public class ScriptStageWorker {
 
         // Enqueue MUSIC stage
         outboxService.publish(
-                "VideoJob", job.getId().toString(), "STAGE_READY",
+                "VideoJob", job.getId().toString(), "StageExecutionEvent",
                 StageExecutionEvent.builder()
                         .jobId(job.getId())
                         .tenantId(tenantId)
@@ -178,7 +178,7 @@ public class ScriptStageWorker {
 
         // Notify UI via SSE event
         outboxService.publish(
-                "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                 JobStatusChangedEvent.builder()
                         .jobId(job.getId())
                         .previousStatus(JobStatus.PENDING)
