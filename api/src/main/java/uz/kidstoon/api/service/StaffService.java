@@ -49,6 +49,11 @@ public class StaffService {
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid staff credentials");
         }
 
+        if (passwordEncoder.upgradeEncoding(staff.getPasswordHash())) {
+            staff.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+            staffUserRepository.save(staff);
+        }
+
         // Staff login requires mandatory MFA
         String mfaToken = generateStaffMfaToken(staff.getId());
         return StaffLoginResponse.builder()

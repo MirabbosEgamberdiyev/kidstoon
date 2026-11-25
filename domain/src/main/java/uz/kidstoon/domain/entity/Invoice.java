@@ -11,6 +11,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -54,7 +56,8 @@ public class Invoice extends BaseEntity {
     @Column(name = "recipient_address", columnDefinition = "TEXT")
     private String recipientAddress;
 
-    @Column(name = "items", columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "items", nullable = false, columnDefinition = "JSONB")
     @Builder.Default
     private String items = "[]";
 

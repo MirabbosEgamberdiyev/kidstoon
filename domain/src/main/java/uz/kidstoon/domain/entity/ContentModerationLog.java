@@ -11,8 +11,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.Type;
+import uz.kidstoon.domain.type.JsonStringListType;
 
 import java.util.List;
 
@@ -40,7 +40,7 @@ public class ContentModerationLog extends BaseEntity {
     @Column(name = "source", nullable = false, length = 32)
     private String source;
 
-    @JdbcTypeCode(SqlTypes.JSON)
+    @Type(JsonStringListType.class)
     @Column(name = "flagged_terms", columnDefinition = "JSONB")
     private List<String> flaggedTerms;
 

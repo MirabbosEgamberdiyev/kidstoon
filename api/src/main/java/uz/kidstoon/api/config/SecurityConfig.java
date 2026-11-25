@@ -119,7 +119,8 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+        // OWASP Password Storage Cheat Sheet minimum for Argon2id: m=19 MiB (19456 KiB), t=2, p=1
+        return new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
     }
 
     @Bean

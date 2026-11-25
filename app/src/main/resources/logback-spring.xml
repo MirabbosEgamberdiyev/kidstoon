@@ -34,7 +34,7 @@
     </appender>
 
     <!-- Profiles: Local uses Console, Docker / Prod uses structured JSON -->
-    <springProfile name="local,default">
+    <springProfile name="local,default,test">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>

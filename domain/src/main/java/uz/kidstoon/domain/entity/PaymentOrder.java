@@ -13,6 +13,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import uz.kidstoon.common.enums.PaymentOrderStatus;
 import uz.kidstoon.common.enums.PaymentProviderType;
 
@@ -83,6 +85,8 @@ public class PaymentOrder extends BaseEntity {
     @Column(name = "cancel_reason")
     private Integer cancelReason;
 
-    @Column(name = "metadata", columnDefinition = "TEXT")
-    private String metadata;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "metadata", nullable = false, columnDefinition = "JSONB")
+    @Builder.Default
+    private String metadata = "{}";
 }

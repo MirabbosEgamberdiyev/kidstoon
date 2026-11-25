@@ -25,6 +25,7 @@ import java.util.UUID;
 public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
+    private final RefreshTokenRevocationService revocationService;
     private final JwtProperties jwtProperties;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -59,7 +60,7 @@ public class RefreshTokenService {
         }
 
         String tokenHash = HashUtils.sha256(rawToken.getBytes());
-        Optional<RefreshToken> tokenOpt = refreshTokenRepository.findByTokenHash(tokenHash);
+        Optional<RefreshToken> tokenOpt = refreshTokenRepository.findWithLockByTokenHash(tokenHash);
 
         if (tokenOpt.isEmpty()) {
             throw new KidsToonException(ErrorCode.UNAUTHORIZED, "Invalid refresh token");
@@ -71,7 +72,7 @@ public class RefreshTokenService {
         if (token.isRevoked()) {
             log.warn("SECURITY ALERT: Refresh token reuse detected for user {}! Invalidating all active sessions.",
                     token.getUser().getId());
-            revokeAllUserSessions(token.getUser().getId());
+            revocationService.revokeAllUserSessionsInNewTx(token.getUser().getId());
             throw new KidsToonException(ErrorCode.ACCESS_DENIED,
                     "Security violation: Refresh token reuse detected. All active sessions have been terminated.");
         }

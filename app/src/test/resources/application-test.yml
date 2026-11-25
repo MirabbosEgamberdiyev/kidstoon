@@ -1,0 +1,43 @@
+# Test-only configuration for Spring Boot integration tests (Testcontainers + MockMvc)
+spring:
+  rabbitmq:
+    dynamic: false
+    listener:
+      simple:
+        auto-startup: false
+  task:
+    scheduling:
+      enabled: false
+
+kidstoon:
+  storage:
+    endpoint: http://localhost:9000
+    bucket: kidstoon-test-assets
+    access-key: test_minio_access_key
+    secret-key: test_minio_secret_key_for_tests
+  security:
+    jwt-secret: TestOnlySigningSecretKeyOver32BytesLongForIntegrationTesting2026!
+    jwt-access-expiration-minutes: 15
+    jwt-refresh-expiration-days: 7
+    staff-session-absolute-hours: 8
+    token-encryption-key: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    token-encryption-key-id: test-key-v1
+    cookie-secure: false
+  telegram:
+    enabled: false
+    webhook-secret: test-telegram-webhook-secret-token-2026
+  payment:
+    payme:
+      merchant-id: test_payme_merchant
+      secret-key: test_payme_secret_key_123
+      test-mode: false
+    click:
+      service-id: "123"
+      merchant-id: "456"
+      secret-key: test_click_secret_key_123
+    stripe:
+      api-key: sk_test_integration_only_123
+      webhook-secret: whsec_integration_only_123
+  youtube:
+    client-id: test-google-client-id
+    client-secret: test-google-client-secret

@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -40,6 +41,8 @@ public class AuthService {
     private final JwtTokenProvider tokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final TotpService totpService;
+    private final LoginAttemptService loginAttemptService;
+    private volatile String dummyPasswordHash;
 
     @Transactional
     public LoginResponse signUp(SignUpRequest request, String ip, String userAgent) {
@@ -48,7 +51,7 @@ public class AuthService {
         }
 
         if (userRepository.existsByEmailIgnoreCase(request.getEmail())) {
-            throw new KidsToonException(ErrorCode.CONFLICT, "An account with email " + request.getEmail() + " already exists");
+            throw new KidsToonException(ErrorCode.CONFLICT, "Unable to create account with the provided details");
         }
 
         // 1. Create personal tenant
@@ -105,8 +108,13 @@ public class AuthService {
 
     @Transactional
     public LoginResponse login(LoginRequest request, String ip, String userAgent) {
-        UserAccount user = userRepository.findByEmailIgnoreCase(request.getEmail())
-                .orElseThrow(() -> new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password"));
+        Optional<UserAccount> userOpt = userRepository.findByEmailIgnoreCase(request.getEmail());
+        if (userOpt.isEmpty()) {
+            // Perform dummy Argon2id verification to equalize response timing against account enumeration
+            passwordEncoder.matches(request.getPassword(), getOrCreateDummyHash());
+            throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password");
+        }
+        UserAccount user = userOpt.get();
 
         // Check account lock
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
@@ -114,16 +122,19 @@ public class AuthService {
                     "Account is temporarily locked due to multiple failed attempts. Try again later.");
         }
 
-        // Verify password
+        // Verify password; failed attempts persist in REQUIRES_NEW so exception rollback cannot wipe lockout counter
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            int attempts = user.getFailedLoginAttempts() + 1;
-            user.setFailedLoginAttempts(attempts);
-            if (attempts >= 5) {
-                user.setLockedUntil(Instant.now().plus(15, ChronoUnit.MINUTES));
-                log.warn("Account {} locked for 15 minutes due to 5 failed login attempts", user.getEmail());
-            }
-            userRepository.save(user);
+            loginAttemptService.recordFailedLogin(user.getId());
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid email or password");
+        }
+
+        if (user.getStatus() != UserAccountStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Account is not active");
+        }
+
+        // Transparently upgrade legacy password hashes to current OWASP Argon2id parameters
+        if (passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
+            user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         }
 
         // Reset failed attempts
@@ -141,26 +152,7 @@ public class AuthService {
                     .build();
         }
 
-        List<Membership> memberships = membershipRepository.findByUserId(user.getId());
-        if (memberships.isEmpty()) {
-            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "User does not belong to any tenant");
-        }
-
-        Membership active = memberships.get(0);
-        String accessToken = tokenProvider.generateToken(user, active.getTenant().getId(), active.getRole());
-        String refreshToken = refreshTokenService.createRefreshToken(user, active.getTenant(), ip, userAgent);
-
-        List<TenantDto> availableTenants = memberships.stream()
-                .map(m -> toTenantDto(m.getTenant(), m.getRole()))
-                .toList();
-
-        return LoginResponse.builder()
-                .token(accessToken)
-                .refreshToken(refreshToken)
-                .user(toUserDto(user))
-                .activeTenant(toTenantDto(active.getTenant(), active.getRole()))
-                .availableTenants(availableTenants)
-                .build();
+        return issueSessionForActiveMembership(user, ip, userAgent);
     }
 
     @Transactional
@@ -168,6 +160,10 @@ public class AuthService {
         UUID userId = parseMfaToken(request.getMfaToken());
         UserAccount user = userRepository.findById(userId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
+
+        if (user.getStatus() != UserAccountStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Account is not active");
+        }
 
         boolean verified = false;
         if (request.getCode() != null && !request.getCode().isBlank()) {
@@ -187,13 +183,52 @@ public class AuthService {
             throw new KidsToonException(ErrorCode.INVALID_CREDENTIALS, "Invalid 2FA code or recovery code");
         }
 
-        List<Membership> memberships = membershipRepository.findByUserId(user.getId());
-        Membership active = memberships.get(0);
+        return issueSessionForActiveMembership(user, ip, userAgent);
+    }
 
+    @Transactional
+    public LoginResponse refreshToken(RefreshTokenRequest request, String ip, String userAgent) {
+        var result = refreshTokenService.rotateRefreshToken(request.getRefreshToken(), ip, userAgent);
+
+        if (result.user().getStatus() != UserAccountStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "User account is not active");
+        }
+        if (result.tenant().getStatus() != TenantStatus.ACTIVE) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "Tenant account is not active");
+        }
+
+        Membership membership = membershipRepository.findByTenantIdAndUserId(result.tenant().getId(), result.user().getId())
+                .orElseThrow(() -> new KidsToonException(ErrorCode.ACCESS_DENIED, "Tenant membership no longer exists"));
+
+        String newAccessToken = tokenProvider.generateToken(result.user(), result.tenant().getId(), membership.getRole());
+
+        List<TenantDto> availableTenants = membershipRepository.findByUserId(result.user().getId()).stream()
+                .filter(m -> m.getTenant().getStatus() == TenantStatus.ACTIVE)
+                .map(m -> toTenantDto(m.getTenant(), m.getRole()))
+                .toList();
+
+        return LoginResponse.builder()
+                .token(newAccessToken)
+                .refreshToken(result.newRawRefreshToken())
+                .user(toUserDto(result.user()))
+                .activeTenant(toTenantDto(result.tenant(), membership.getRole()))
+                .availableTenants(availableTenants)
+                .build();
+    }
+
+    private LoginResponse issueSessionForActiveMembership(UserAccount user, String ip, String userAgent) {
+        List<Membership> activeMemberships = membershipRepository.findByUserId(user.getId()).stream()
+                .filter(m -> m.getTenant().getStatus() == TenantStatus.ACTIVE)
+                .toList();
+        if (activeMemberships.isEmpty()) {
+            throw new KidsToonException(ErrorCode.ACCESS_DENIED, "User does not have an active tenant membership");
+        }
+
+        Membership active = activeMemberships.get(0);
         String accessToken = tokenProvider.generateToken(user, active.getTenant().getId(), active.getRole());
         String refreshToken = refreshTokenService.createRefreshToken(user, active.getTenant(), ip, userAgent);
 
-        List<TenantDto> availableTenants = memberships.stream()
+        List<TenantDto> availableTenants = activeMemberships.stream()
                 .map(m -> toTenantDto(m.getTenant(), m.getRole()))
                 .toList();
 
@@ -206,26 +241,13 @@ public class AuthService {
                 .build();
     }
 
-    @Transactional
-    public LoginResponse refreshToken(RefreshTokenRequest request, String ip, String userAgent) {
-        var result = refreshTokenService.rotateRefreshToken(request.getRefreshToken(), ip, userAgent);
-
-        Membership membership = membershipRepository.findByTenantIdAndUserId(result.tenant().getId(), result.user().getId())
-                .orElse(new Membership(result.tenant(), result.user(), TenantRole.VIEWER));
-
-        String newAccessToken = tokenProvider.generateToken(result.user(), result.tenant().getId(), membership.getRole());
-
-        List<TenantDto> availableTenants = membershipRepository.findByUserId(result.user().getId()).stream()
-                .map(m -> toTenantDto(m.getTenant(), m.getRole()))
-                .toList();
-
-        return LoginResponse.builder()
-                .token(newAccessToken)
-                .refreshToken(result.newRawRefreshToken())
-                .user(toUserDto(result.user()))
-                .activeTenant(toTenantDto(result.tenant(), membership.getRole()))
-                .availableTenants(availableTenants)
-                .build();
+    private String getOrCreateDummyHash() {
+        String hash = this.dummyPasswordHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode("dummy-constant-time-check-password");
+            this.dummyPasswordHash = hash;
+        }
+        return hash;
     }
 
     @Transactional(readOnly = true)

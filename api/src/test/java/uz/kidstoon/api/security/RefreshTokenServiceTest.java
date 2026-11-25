@@ -41,7 +41,7 @@ class RefreshTokenServiceTest {
                 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                 "v1", "", false
         );
-        service = new RefreshTokenService(repository, jwtProps);
+        service = new RefreshTokenService(repository, new RefreshTokenRevocationService(repository), jwtProps);
     }
 
     @Test
@@ -86,7 +86,7 @@ class RefreshTokenServiceTest {
                 .expiresAt(Instant.now().plus(10, ChronoUnit.DAYS))
                 .build();
 
-        when(repository.findByTokenHash(tokenHash)).thenReturn(Optional.of(stolenToken));
+        when(repository.findWithLockByTokenHash(tokenHash)).thenReturn(Optional.of(stolenToken));
 
         RefreshToken activeToken1 = RefreshToken.builder().user(user).revoked(false).build();
         when(repository.findByUserIdAndRevokedFalse(userId)).thenReturn(List.of(activeToken1));
