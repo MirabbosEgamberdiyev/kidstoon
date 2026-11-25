@@ -11,7 +11,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import uz.kidstoon.common.enums.AssetType;
 import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.StageStatus;
@@ -19,6 +19,7 @@ import uz.kidstoon.common.enums.StageType;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
 import uz.kidstoon.common.util.HashUtils;
+import uz.kidstoon.domain.billing.StageExecutionCoordinator;
 import uz.kidstoon.domain.entity.Asset;
 import uz.kidstoon.domain.entity.JobStageRun;
 import uz.kidstoon.domain.entity.Script;
@@ -56,8 +57,9 @@ public class MusicStageWorker {
     private final JobStateMachine stateMachine;
     private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
+    private final StageExecutionCoordinator executionCoordinator;
 
-    @Transactional
     @RabbitListener(queues = RabbitMqTopologyConfig.QUEUE_MUSIC, ackMode = "MANUAL")
     public void processMusicStage(
             StageExecutionEvent event,
@@ -66,40 +68,64 @@ public class MusicStageWorker {
     ) throws IOException {
         log.info("Processing MUSIC stage for job: {}", event.getJobId());
 
-        VideoJob job = jobRepository.findByIdWithLock(event.getJobId())
-                .or(() -> jobRepository.findById(event.getJobId()))
-                .orElse(null);
-        if (job == null || job.getStatus() == JobStatus.CANCELLED) {
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
-        if (script == null) {
-            log.error("No script found for job {}", job.getId());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        String inputHash = HashUtils.computeInputHash(job.getId(), StageType.MUSIC, script.getId());
-        Optional<JobStageRun> existingRun = stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
-                job.getId(), StageType.MUSIC, inputHash, StageStatus.SUCCESS);
-        if (existingRun.isPresent()) {
-            log.info("Idempotent hit: Reusing previous successful MUSIC run for job {}", job.getId());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-        JobStageRun run = JobStageRun.builder()
-                .job(job)
-                .stage(StageType.MUSIC)
-                .attempt(event.getAttempt())
-                .status(StageStatus.RUNNING)
-                .inputHash(inputHash)
-                .startedAt(Instant.now())
-                .build();
-        stageRunRepository.save(run);
-
+        final String[] computedInputHash = {event.getInputHash()};
         try {
+            transactionTemplate.executeWithoutResult(status -> {
+                VideoJob job = jobRepository.findByIdWithLock(event.getJobId())
+                        .or(() -> jobRepository.findById(event.getJobId()))
+                        .orElse(null);
+                if (job == null || job.getStatus() == JobStatus.CANCELLED) {
+                    return;
+                }
+
+                Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
+                if (script == null) {
+                    log.error("No script found for job {}", job.getId());
+                    return;
+                }
+
+                String inputHash = HashUtils.computeInputHash(job.getId(), StageType.MUSIC, script.getId());
+                computedInputHash[0] = inputHash;
+                Optional<JobStageRun> existingRun = stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                        job.getId(), StageType.MUSIC, inputHash, StageStatus.SUCCESS);
+                if (existingRun.isPresent()) {
+                    log.info("Idempotent hit: Reusing previous successful MUSIC run for job {}", job.getId());
+                    return;
+                }
+                JobStageRun run = JobStageRun.builder()
+                        .job(job)
+                        .stage(StageType.MUSIC)
+                        .attempt(event.getAttempt())
+                        .status(StageStatus.RUNNING)
+                        .inputHash(inputHash)
+                        .startedAt(Instant.now())
+                        .build();
+                stageRunRepository.save(run);
+
+                try {
+                    processMusicWork(job, script, run, inputHash);
+                } catch (Exception ex) {
+                    if (ex instanceof RuntimeException re) {
+                        throw re;
+                    }
+                    throw new IllegalStateException(ex.getMessage(), ex);
+                }
+            });
+
+            channel.basicAck(deliveryTag, false);
+            log.info("Successfully completed MUSIC stage for job {}", event.getJobId());
+
+        } catch (Exception e) {
+            log.error("Failed to execute MUSIC stage for job {}", event.getJobId(), e);
+            if (executionCoordinator.handleFailure(event, computedInputHash[0], e)) {
+                channel.basicAck(deliveryTag, false);
+            } else {
+                channel.basicReject(deliveryTag, false);
+            }
+        }
+    }
+
+    private void processMusicWork(VideoJob job, Script script, JobStageRun run, String inputHash) throws Exception {
             JsonNode rootNode = objectMapper.readTree(script.getJsonPayload());
             JsonNode songNode = rootNode.path("song");
 
@@ -192,26 +218,6 @@ public class MusicStageWorker {
                             .progressPercent(readyForImages ? 45 : 30)
                             .build()
             );
-
-            channel.basicAck(deliveryTag, false);
-            log.info("Successfully completed MUSIC stage for job {}", job.getId());
-
-        } catch (Exception e) {
-            log.error("Failed to execute MUSIC stage for job {}", job.getId(), e);
-            run.setStatus(StageStatus.FAILED);
-            run.setFinishedAt(Instant.now());
-            run.setErrorMessage(e.getMessage());
-            stageRunRepository.save(run);
-
-            if (event.getAttempt() >= 3) {
-                job.setStatus(JobStatus.FAILED);
-                job.setErrorMessage("Music stage failed: " + e.getMessage());
-                jobRepository.save(job);
-                channel.basicReject(deliveryTag, false);
-            } else {
-                channel.basicNack(deliveryTag, false, true);
-            }
-        }
     }
 
     private void rescaleSceneTimings(JsonNode rootNode, double plannedSec, double actualSec) {

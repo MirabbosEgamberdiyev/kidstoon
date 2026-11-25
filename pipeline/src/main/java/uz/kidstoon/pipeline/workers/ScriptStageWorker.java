@@ -7,13 +7,14 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.StageStatus;
 import uz.kidstoon.common.enums.StageType;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
 import uz.kidstoon.common.util.HashUtils;
+import uz.kidstoon.domain.billing.StageExecutionCoordinator;
 import uz.kidstoon.domain.entity.JobStageRun;
 import uz.kidstoon.domain.entity.Script;
 import uz.kidstoon.domain.entity.VideoJob;
@@ -42,8 +43,9 @@ public class ScriptStageWorker {
     private final LlmProvider llmProvider;
     private final JobStateMachine stateMachine;
     private final OutboxService outboxService;
+    private final TransactionTemplate transactionTemplate;
+    private final StageExecutionCoordinator executionCoordinator;
 
-    @Transactional
     @RabbitListener(queues = RabbitMqTopologyConfig.QUEUE_SCRIPT, ackMode = "MANUAL")
     public void processScriptStage(
             StageExecutionEvent event,
@@ -52,100 +54,93 @@ public class ScriptStageWorker {
     ) throws IOException {
         log.info("Processing SCRIPT stage for job: {}, attempt: {}", event.getJobId(), event.getAttempt());
 
-        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
-        if (job == null) {
-            log.error("Job not found: {}", event.getJobId());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        if (job.getStatus() == JobStatus.CANCELLED) {
-            log.warn("Job {} is cancelled, skipping script generation", job.getId());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        String inputHash = HashUtils.computeInputHash(
-                job.getId(), job.getTopic(), job.getDurationSec(), job.getLanguages(),
-                job.getStyle() != null ? job.getStyle().getId() : "default"
-        );
-
-        // Idempotency check: Reuse existing successful run
-        Optional<JobStageRun> existingRun = stageRunRepository
-                .findFirstByJobIdAndStageAndInputHashAndStatus(job.getId(), StageType.SCRIPT, inputHash, StageStatus.SUCCESS);
-
-        if (existingRun.isPresent()) {
-            log.info("Idempotent hit: Reusing previous successful SCRIPT run for job {}", job.getId());
-            advanceToNextStages(job, existingRun.get().getOutputRef());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        JobStageRun run = JobStageRun.builder()
-                .job(job)
-                .stage(StageType.SCRIPT)
-                .attempt(event.getAttempt())
-                .status(StageStatus.RUNNING)
-                .inputHash(inputHash)
-                .startedAt(Instant.now())
-                .build();
-        stageRunRepository.save(run);
-
+        final String[] computedInputHash = {event.getInputHash()};
         try {
-            ScriptPromptRequest promptRequest = ScriptPromptRequest.builder()
-                    .topic(job.getTopic())
-                    .languages(job.getLanguages())
-                    .durationSec(job.getDurationSec())
-                    .styleName(job.getStyle() != null ? job.getStyle().getName() : "3D Cartoon")
-                    .styleSuffix(job.getStyle() != null ? job.getStyle().getImageStyleSuffix() : "")
-                    .negativePrompt(job.getStyle() != null ? job.getStyle().getNegativePrompt() : "")
-                    .musicStyle(job.getStyle() != null ? job.getStyle().getMusicStyle() : "Joyful nursery rhyme")
-                    .build();
+            transactionTemplate.executeWithoutResult(status -> {
+                VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+                if (job == null) {
+                    log.error("Job not found: {}", event.getJobId());
+                    return;
+                }
 
-            ScriptGenerationResult result = llmProvider.generateScript(promptRequest);
+                if (job.getStatus() == JobStatus.CANCELLED) {
+                    log.warn("Job {} is cancelled, skipping script generation", job.getId());
+                    return;
+                }
 
-            // Save Script entity
-            Script script = Script.builder()
-                    .job(job)
-                    .language(job.getLanguages().isEmpty() ? "uz" : job.getLanguages().get(0))
-                    .jsonPayload(result.getJsonPayload())
-                    .schemaVersion(result.getSchemaVersion())
-                    .validated(result.isValidated())
-                    .build();
-            scriptRepository.save(script);
+                String inputHash = HashUtils.computeInputHash(
+                        job.getId(), job.getTopic(), job.getDurationSec(), job.getLanguages(),
+                        job.getStyle() != null ? job.getStyle().getId() : "default"
+                );
+                computedInputHash[0] = inputHash;
 
-            // Update Job State Machine
-            stateMachine.transition(job, JobStatus.SCRIPT_READY);
-            job.addCost(result.getCostUsd());
-            jobRepository.save(job);
+                // Idempotency check: Reuse existing successful run
+                Optional<JobStageRun> existingRun = stageRunRepository
+                        .findFirstByJobIdAndStageAndInputHashAndStatus(job.getId(), StageType.SCRIPT, inputHash, StageStatus.SUCCESS);
 
-            // Complete Stage Run
-            run.setStatus(StageStatus.SUCCESS);
-            run.setFinishedAt(Instant.now());
-            run.setCostUsd(result.getCostUsd());
-            run.setOutputRef(script.getId().toString());
-            run.setProvider("GEMINI");
-            stageRunRepository.save(run);
+                if (existingRun.isPresent()) {
+                    log.info("Idempotent hit: Reusing previous successful SCRIPT run for job {}", job.getId());
+                    advanceToNextStages(job, existingRun.get().getOutputRef());
+                    return;
+                }
 
-            advanceToNextStages(job, script.getId().toString());
+                JobStageRun run = JobStageRun.builder()
+                        .job(job)
+                        .stage(StageType.SCRIPT)
+                        .attempt(event.getAttempt())
+                        .status(StageStatus.RUNNING)
+                        .inputHash(inputHash)
+                        .startedAt(Instant.now())
+                        .build();
+                stageRunRepository.save(run);
+
+                ScriptPromptRequest promptRequest = ScriptPromptRequest.builder()
+                        .topic(job.getTopic())
+                        .languages(job.getLanguages())
+                        .durationSec(job.getDurationSec())
+                        .styleName(job.getStyle() != null ? job.getStyle().getName() : "3D Cartoon")
+                        .styleSuffix(job.getStyle() != null ? job.getStyle().getImageStyleSuffix() : "")
+                        .negativePrompt(job.getStyle() != null ? job.getStyle().getNegativePrompt() : "")
+                        .musicStyle(job.getStyle() != null ? job.getStyle().getMusicStyle() : "Joyful nursery rhyme")
+                        .build();
+
+                ScriptGenerationResult result = llmProvider.generateScript(promptRequest);
+
+                // Save Script entity
+                Script script = Script.builder()
+                        .job(job)
+                        .language(job.getLanguages().isEmpty() ? "uz" : job.getLanguages().get(0))
+                        .jsonPayload(result.getJsonPayload())
+                        .schemaVersion(result.getSchemaVersion())
+                        .validated(result.isValidated())
+                        .build();
+                scriptRepository.save(script);
+
+                // Update Job State Machine
+                stateMachine.transition(job, JobStatus.SCRIPT_READY);
+                job.addCost(result.getCostUsd());
+                jobRepository.save(job);
+
+                // Complete Stage Run
+                run.setStatus(StageStatus.SUCCESS);
+                run.setFinishedAt(Instant.now());
+                run.setCostUsd(result.getCostUsd());
+                run.setOutputRef(script.getId().toString());
+                run.setProvider("GEMINI");
+                stageRunRepository.save(run);
+
+                advanceToNextStages(job, script.getId().toString());
+            });
 
             channel.basicAck(deliveryTag, false);
-            log.info("Successfully completed SCRIPT stage for job {}", job.getId());
+            log.info("Successfully completed SCRIPT stage for job {}", event.getJobId());
 
         } catch (Exception e) {
-            log.error("Failed to execute SCRIPT stage for job {}", job.getId(), e);
-            run.setStatus(StageStatus.FAILED);
-            run.setFinishedAt(Instant.now());
-            run.setErrorMessage(e.getMessage());
-            stageRunRepository.save(run);
-
-            if (event.getAttempt() >= 3) {
-                job.setStatus(JobStatus.FAILED);
-                job.setErrorMessage("Script stage failed: " + e.getMessage());
-                jobRepository.save(job);
-                channel.basicReject(deliveryTag, false); // Route to DLQ
+            log.error("Failed to execute SCRIPT stage for job {}", event.getJobId(), e);
+            if (executionCoordinator.handleFailure(event, computedInputHash[0], e)) {
+                channel.basicAck(deliveryTag, false);
             } else {
-                channel.basicNack(deliveryTag, false, true); // Requeue for retry
+                channel.basicReject(deliveryTag, false);
             }
         }
     }

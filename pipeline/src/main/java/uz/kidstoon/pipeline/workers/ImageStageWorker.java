@@ -9,7 +9,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import uz.kidstoon.common.enums.AssetType;
 import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.StageStatus;
@@ -18,6 +18,7 @@ import uz.kidstoon.common.enums.VideoFormat;
 import uz.kidstoon.common.events.JobStatusChangedEvent;
 import uz.kidstoon.common.events.StageExecutionEvent;
 import uz.kidstoon.common.util.HashUtils;
+import uz.kidstoon.domain.billing.StageExecutionCoordinator;
 import uz.kidstoon.domain.entity.Asset;
 import uz.kidstoon.domain.entity.JobStageRun;
 import uz.kidstoon.domain.entity.Script;
@@ -58,8 +59,9 @@ public class ImageStageWorker {
     private final JobStateMachine stateMachine;
     private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
+    private final StageExecutionCoordinator executionCoordinator;
 
-    @Transactional
     @RabbitListener(queues = RabbitMqTopologyConfig.QUEUE_IMAGES, ackMode = "MANUAL")
     public void processImagesStage(
             StageExecutionEvent event,
@@ -68,38 +70,61 @@ public class ImageStageWorker {
     ) throws IOException {
         log.info("Processing IMAGES stage for job: {}", event.getJobId());
 
-        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
-        if (job == null || job.getStatus() == JobStatus.CANCELLED) {
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
-        if (script == null) {
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-
-        String inputHash = HashUtils.computeInputHash(job.getId(), StageType.IMAGES, script.getId());
-        if (stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
-                job.getId(), StageType.IMAGES, inputHash, StageStatus.SUCCESS).isPresent()) {
-            log.info("Idempotent hit: Reusing previous successful IMAGES run for job {}", job.getId());
-            channel.basicAck(deliveryTag, false);
-            return;
-        }
-        JobStageRun run = JobStageRun.builder()
-                .job(job)
-                .stage(StageType.IMAGES)
-                .attempt(event.getAttempt())
-                .status(StageStatus.RUNNING)
-                .inputHash(inputHash)
-                .startedAt(Instant.now())
-                .build();
-        stageRunRepository.save(run);
-
-        BigDecimal totalCost = BigDecimal.ZERO;
-
+        final String[] computedInputHash = {event.getInputHash()};
         try {
+            transactionTemplate.executeWithoutResult(status -> {
+                VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+                if (job == null || job.getStatus() == JobStatus.CANCELLED) {
+                    return;
+                }
+
+                Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
+                if (script == null) {
+                    return;
+                }
+
+                String inputHash = HashUtils.computeInputHash(job.getId(), StageType.IMAGES, script.getId());
+                computedInputHash[0] = inputHash;
+                if (stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                        job.getId(), StageType.IMAGES, inputHash, StageStatus.SUCCESS).isPresent()) {
+                    log.info("Idempotent hit: Reusing previous successful IMAGES run for job {}", job.getId());
+                    return;
+                }
+                JobStageRun run = JobStageRun.builder()
+                        .job(job)
+                        .stage(StageType.IMAGES)
+                        .attempt(event.getAttempt())
+                        .status(StageStatus.RUNNING)
+                        .inputHash(inputHash)
+                        .startedAt(Instant.now())
+                        .build();
+                stageRunRepository.save(run);
+
+                try {
+                    processImagesWork(job, script, run);
+                } catch (Exception ex) {
+                    if (ex instanceof RuntimeException re) {
+                        throw re;
+                    }
+                    throw new IllegalStateException(ex.getMessage(), ex);
+                }
+            });
+
+            channel.basicAck(deliveryTag, false);
+            log.info("Successfully completed IMAGES stage for job {}", event.getJobId());
+
+        } catch (Exception e) {
+            log.error("Failed to execute IMAGES stage for job {}", event.getJobId(), e);
+            if (executionCoordinator.handleFailure(event, computedInputHash[0], e)) {
+                channel.basicAck(deliveryTag, false);
+            } else {
+                channel.basicReject(deliveryTag, false);
+            }
+        }
+    }
+
+    private void processImagesWork(VideoJob job, Script script, JobStageRun run) throws Exception {
+        BigDecimal totalCost = BigDecimal.ZERO;
             JsonNode rootNode = objectMapper.readTree(script.getJsonPayload());
             JsonNode scenesNode = rootNode.path("scenes");
 
@@ -208,25 +233,5 @@ public class ImageStageWorker {
                             .progressPercent(60)
                             .build()
             );
-
-            channel.basicAck(deliveryTag, false);
-            log.info("Successfully completed IMAGES stage for job {}", job.getId());
-
-        } catch (Exception e) {
-            log.error("Failed to execute IMAGES stage for job {}", job.getId(), e);
-            run.setStatus(StageStatus.FAILED);
-            run.setFinishedAt(Instant.now());
-            run.setErrorMessage(e.getMessage());
-            stageRunRepository.save(run);
-
-            if (event.getAttempt() >= 3) {
-                job.setStatus(JobStatus.FAILED);
-                job.setErrorMessage("Images stage failed: " + e.getMessage());
-                jobRepository.save(job);
-                channel.basicReject(deliveryTag, false);
-            } else {
-                channel.basicNack(deliveryTag, false, true);
-            }
-        }
     }
 }

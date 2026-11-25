@@ -7,6 +7,8 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.amqp.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import uz.kidstoon.common.messaging.PipelineQueues;
@@ -19,6 +21,7 @@ import java.util.Map;
 public class RabbitMqTopologyConfig {
 
     public static final String PIPELINE_EXCHANGE = PipelineQueues.PIPELINE_EXCHANGE;
+    public static final String PIPELINE_RETRY_EXCHANGE = PipelineQueues.PIPELINE_RETRY_EXCHANGE;
     public static final String PIPELINE_DLX = PipelineQueues.PIPELINE_DLX;
 
     // Stage Queues
@@ -70,13 +73,46 @@ public class RabbitMqTopologyConfig {
 
     @Bean
     public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
             ConnectionFactory connectionFactory,
             MessageConverter messageConverter
     ) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
+        SimpleRabbitListenerContainerFactoryConfigurer configurer = configurerProvider.getIfAvailable();
+        if (configurer != null) {
+            configurer.configure(factory, connectionFactory);
+        } else {
+            factory.setConnectionFactory(connectionFactory);
+        }
         factory.setMessageConverter(messageConverter);
         factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        factory.setDefaultRequeueRejected(false);
+        factory.setAfterReceivePostProcessors(message -> {
+            RabbitMQTraceContextAccessor.extractAndSetTraceContext(message.getMessageProperties().getHeaders());
+            return message;
+        });
+        return factory;
+    }
+
+    @Bean("heavyStageRabbitListenerContainerFactory")
+    public SimpleRabbitListenerContainerFactory heavyStageRabbitListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
+            ConnectionFactory connectionFactory,
+            MessageConverter messageConverter
+    ) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        SimpleRabbitListenerContainerFactoryConfigurer configurer = configurerProvider.getIfAvailable();
+        if (configurer != null) {
+            configurer.configure(factory, connectionFactory);
+        } else {
+            factory.setConnectionFactory(connectionFactory);
+        }
+        factory.setMessageConverter(messageConverter);
+        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        factory.setDefaultRequeueRejected(false);
+        factory.setPrefetchCount(1);
+        factory.setConcurrentConsumers(1);
+        factory.setMaxConcurrentConsumers(2);
         factory.setAfterReceivePostProcessors(message -> {
             RabbitMQTraceContextAccessor.extractAndSetTraceContext(message.getMessageProperties().getHeaders());
             return message;
@@ -91,6 +127,11 @@ public class RabbitMqTopologyConfig {
     }
 
     @Bean
+    public DirectExchange retryExchange() {
+        return new DirectExchange(PIPELINE_RETRY_EXCHANGE, true, false);
+    }
+
+    @Bean
     public DirectExchange deadLetterExchange() {
         return new DirectExchange(PIPELINE_DLX, true, false);
     }
@@ -102,6 +143,15 @@ public class RabbitMqTopologyConfig {
                         "x-dead-letter-exchange", PIPELINE_DLX,
                         "x-dead-letter-routing-key", dlqRoutingKey,
                         "x-max-priority", 10
+                ))
+                .build();
+    }
+
+    private Queue buildRetryQueue(String retryQueueName, String primaryRoutingKey) {
+        return QueueBuilder.durable(retryQueueName)
+                .withArguments(Map.of(
+                        "x-dead-letter-exchange", PIPELINE_EXCHANGE,
+                        "x-dead-letter-routing-key", primaryRoutingKey
                 ))
                 .build();
     }
@@ -185,4 +235,26 @@ public class RabbitMqTopologyConfig {
     public Queue jobStatusQueue() { return QueueBuilder.durable(QUEUE_JOB_STATUS).build(); }
     @Bean
     public Binding jobStatusBinding() { return BindingBuilder.bind(jobStatusQueue()).to(pipelineExchange()).with(RK_JOB_STATUS); }
+
+    // 9. Delayed TTL Retry Queues (expiration triggers dead-letter back into primary exchange)
+    @Bean public Queue scriptRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_SCRIPT_RETRY, RK_SCRIPT); }
+    @Bean public Binding scriptRetryBinding() { return BindingBuilder.bind(scriptRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_SCRIPT_RETRY); }
+
+    @Bean public Queue charactersRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_CHARACTERS_RETRY, RK_CHARACTERS); }
+    @Bean public Binding charactersRetryBinding() { return BindingBuilder.bind(charactersRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_CHARACTERS_RETRY); }
+
+    @Bean public Queue musicRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_MUSIC_RETRY, RK_MUSIC); }
+    @Bean public Binding musicRetryBinding() { return BindingBuilder.bind(musicRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_MUSIC_RETRY); }
+
+    @Bean public Queue imagesRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_IMAGES_RETRY, RK_IMAGES); }
+    @Bean public Binding imagesRetryBinding() { return BindingBuilder.bind(imagesRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_IMAGES_RETRY); }
+
+    @Bean public Queue clipsRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_CLIPS_RETRY, RK_CLIPS); }
+    @Bean public Binding clipsRetryBinding() { return BindingBuilder.bind(clipsRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_CLIPS_RETRY); }
+
+    @Bean public Queue renderRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_RENDER_RETRY, RK_RENDER); }
+    @Bean public Binding renderRetryBinding() { return BindingBuilder.bind(renderRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_RENDER_RETRY); }
+
+    @Bean public Queue distributionRetryQueue() { return buildRetryQueue(PipelineQueues.QUEUE_DISTRIBUTION_RETRY, RK_DISTRIBUTION); }
+    @Bean public Binding distributionRetryBinding() { return BindingBuilder.bind(distributionRetryQueue()).to(retryExchange()).with(PipelineQueues.RK_DISTRIBUTION_RETRY); }
 }

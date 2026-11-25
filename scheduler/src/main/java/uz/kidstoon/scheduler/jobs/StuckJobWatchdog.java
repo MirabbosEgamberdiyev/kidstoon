@@ -6,17 +6,14 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import uz.kidstoon.common.enums.JobStatus;
 import uz.kidstoon.common.enums.StageStatus;
 import uz.kidstoon.common.events.StageExecutionEvent;
+import uz.kidstoon.domain.billing.JobFailureService;
 import uz.kidstoon.domain.entity.JobStageRun;
-import uz.kidstoon.domain.entity.Notification;
 import uz.kidstoon.domain.entity.VideoJob;
 import uz.kidstoon.domain.outbox.OutboxService;
 import uz.kidstoon.domain.repository.JobStageRunRepository;
-import uz.kidstoon.domain.repository.NotificationRepository;
 import uz.kidstoon.domain.repository.VideoJobRepository;
-import uz.kidstoon.domain.state.JobStateMachine;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,9 +26,8 @@ public class StuckJobWatchdog {
 
     private final VideoJobRepository videoJobRepository;
     private final JobStageRunRepository stageRunRepository;
-    private final JobStateMachine jobStateMachine;
     private final OutboxService outboxService;
-    private final NotificationRepository notificationRepository;
+    private final JobFailureService jobFailureService;
 
     private static final Duration STUCK_THRESHOLD = Duration.ofMinutes(30);
     private static final int MAX_STAGE_ATTEMPTS = 3;
@@ -89,25 +85,13 @@ public class StuckJobWatchdog {
             }
         }
 
-        // Job exceeded retry attempts or is stuck in an unrecoverable state
-        if (jobStateMachine.canTransition(job.getStatus(), JobStatus.FAILED)) {
-            jobStateMachine.transition(job, JobStatus.FAILED);
-            job.setErrorMessage("Watchdog: Job stuck in status " + job.getStatus() + " with no progress for > 30 mins");
-            videoJobRepository.save(job);
-
-            log.error("Job {} permanently marked FAILED by watchdog", job.getId());
-
-            if (job.getCreatedBy() != null) {
-                notificationRepository.save(Notification.builder()
-                        .tenant(job.getTenant())
-                        .user(job.getCreatedBy())
-                        .type("JOB_STUCK_FAILED")
-                        .payloadJson(String.format(
-                                "{\"jobId\":\"%s\",\"title\":\"%s\",\"reason\":\"%s\"}",
-                                job.getId(), job.getTopic(), job.getErrorMessage()
-                        ))
-                        .build());
-            }
-        }
+        // Job exceeded retry attempts or is stuck in an unrecoverable state -> fail and refund reserved credits
+        var failedStage = latestRun != null ? latestRun.getStage() : job.getCurrentStage();
+        jobFailureService.failAndRefund(
+                job.getId(),
+                failedStage,
+                "WATCHDOG_TIMEOUT",
+                "Watchdog: Job stuck in status " + job.getStatus() + " with no progress for > 30 mins"
+        );
     }
 }
