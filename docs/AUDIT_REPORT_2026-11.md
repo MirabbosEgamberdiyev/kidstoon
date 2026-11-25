@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–6) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–7) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -109,10 +109,11 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - `ResilientLlm/Image/Music/VideoProvider` + `ResilientProviderSupport` endi xatoda jim mock fallback qilmaydi (`FAILED` loglanadi va exception tashlanadi).
 - `GeminiLlmProvider.evaluateImageQuality` & `generateScript`, `KlingVideoProvider` va `ImageStageWorker` (3 urinishdan keyin QC rad qilsa ham `bestResult` ni qabul qilish o'rniga xato berish) to'liq fail-closed holatga keltirildi; Google API kalitlari query paramdan `x-goog-api-key` headerga o'tkazildi.
 
-**P0-11 ⏳ [Qisman — Stage 1 2FA/Telegram ✅ / Stage 7 Job/Wizard UI ❌] Frontend soxta 2FA va soxta job holatini ko'rsatadi**
-- `user-ui/src/pages/creator/SettingsPage.tsx:66-96` — `/auth/mfa/setup` xato bo'lsa hardcode `JBSWY3DPEHPK3PXP` secret va soxta recovery kodlar; `/auth/mfa/enable` xatosi `.catch(()=>{})` bilan yutiladi va har ikki shoxda "muvaffaqiyat" o'rnatiladi.
-- `CreateWizardPage.tsx:97` — xatoda soxta `job-new-<ts>` ga o'tadi; `JobDetailPage.tsx:29-69` — job umuman fetch qilinmaydi, progress 35% ga qotirilgan. Jami ~10 ta shunday mock fallback.
-- Ikkala UI'da `EventSource` ham, polling ham yo'q.
+**P0-11 ✅ [Tuzatildi — Stage 7] Frontend soxta 2FA, soxta job holati va barcha mock fallbacklar olib tashlandi**
+- Barcha `.catch(() => ...)` mock fallbacklar (`CreateWizardPage`, `JobDetailPage`, `TeamPage`, `ForgotPasswordPage`) va qattiq kodlangan soxta ro'yxatlar (`DashboardPage`, `VideosPage`, `ChannelsPage`, `CharactersPage`, `BillingPage`, `CalendarPage`, `AnalyticsPage`, `SettingsPage`) haqiqiy backend API chaqiruvlariga almashtirildi (`types/api.ts` tiplari bilan).
+- `JobDetailPage` haqiqiy `GET /jobs/{id}` + `useJobProgressEvents` hooki (`POST /jobs/{id}/events/ticket` -> `EventSource('/api/v1/jobs/{id}/events?ticket=...')`, eksponensial reconnect, unmount `close()`, SSE uzilganda 5s polling fallback) va `<video>` preview/download/retry/cancel ga ulandi.
+- `CreateWizardPage` enum xaritasi (`LANDSCAPE_16_9`, `SHORTS_9_16`, `REQUIRE_APPROVAL`, `AUTO_PUBLISH`, `SCHEDULE`) va `POST /billing/quote` narx hisoblashiga o'tkazildi.
+- `user-ui` va `admin-ui` ga global `ErrorBoundary`, Vitest + React Testing Library testlari (`npm test`) va `admin-ui/vite.config.ts` `3001` port qo'shildi.
 
 **P0-12 ❌ [Ochiq — Stage 9/10] Hech bir deploy yo'li ishlamaydi**
 - `.github/workflows/deploy-production.yml:150-153` — "Build & Push" faqat `echo`; `:176` — `curl ... || echo "passed"` doim o'tadi; kubeconfig yo'q; CI muvaffaqiyati talab qilinmaydi; Helm `values.yaml:148-158` dagi `CHANGE_ME_...` secretlarni ishlatadi.
@@ -173,7 +174,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - **SSE tiketlari** xotirada → bir nechta instansiyada ishlamaydi. `ROLE_ADMIN` hech qachon berilmaydi → Admin controllerlariga yetib bo'lmaydi.
 - **Bitta a'zoning erasure so'rovi butun tenantni suspend qiladi** (`ComplianceController.java:209-230`).
 - **DevOps:** logback ikki profil mos kelganda har bir qator ikki marta yoziladi; MDC'da `actorEmail` (PII); compose'da resource limit yo'q; migration job app Flyway bilan poyga qiladi va mavjud bo'lmagan ConfigMap'ga havola qiladi; app'da startupProbe yo'q; `configuration-snippet` annotatsiyasi yangi ingress-nginx'da o'chirilgan.
-- **Frontend:** Error Boundary yo'q; frontend testlari yo'q; `npm ci || npm install` lockfile'ni bekor qiladi; ko'p matnlar i18n'dan tashqarida.
+- **Frontend:** ⏳ [Stage 7] Global `ErrorBoundary` va Vitest + Testing Library unit testlari (`user-ui` 6, `admin-ui` 2) qo‘shildi, mock fallbacklar tozalandi; `npm ci` lockfile'ga o'tkazilishi Stage 8–9 CI/Docker bosqichida yakunlanadi.
 - **MinIO healthcheck** `curl` ishlatadi, yangi imijlarda curl yo'q ⚠️ → butun compose stack ishga tushmasligi mumkin.
 
 ### P3
