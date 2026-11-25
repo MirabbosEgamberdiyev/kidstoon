@@ -25,23 +25,54 @@ export const getActiveTenantId = (): string | null => {
 };
 
 export const getRefreshToken = (): string | null => {
-  return localStorage.getItem('kidstoon_refresh_token') || sessionStorage.getItem('kidstoon_refresh_token');
+  return null;
 };
 
-export const setRefreshToken = (token: string | null, persistent: boolean = true) => {
-  if (!token) {
-    localStorage.removeItem('kidstoon_refresh_token');
-    sessionStorage.removeItem('kidstoon_refresh_token');
-    return;
-  }
-  if (persistent) {
-    localStorage.setItem('kidstoon_refresh_token', token);
-    sessionStorage.removeItem('kidstoon_refresh_token');
-  } else {
-    sessionStorage.setItem('kidstoon_refresh_token', token);
-    localStorage.removeItem('kidstoon_refresh_token');
-  }
+export const setRefreshToken = (_token: string | null, _persistent: boolean = true) => {
+  // Scrub any legacy storage keys; refresh tokens reside strictly in HttpOnly cookies.
+  localStorage.removeItem('kidstoon_refresh_token');
+  sessionStorage.removeItem('kidstoon_refresh_token');
 };
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessTokenSingleFlight(): Promise<string | null> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    try {
+      const refreshRes = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (!refreshRes.ok) {
+        setAccessToken(null);
+        setRefreshToken(null);
+        return null;
+      }
+
+      const refreshData = await refreshRes.json();
+      const newAccessToken: string | undefined = refreshData.token || refreshData.accessToken;
+      if (newAccessToken) {
+        setAccessToken(newAccessToken);
+        return newAccessToken;
+      }
+      return null;
+    } catch {
+      setAccessToken(null);
+      setRefreshToken(null);
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -77,43 +108,16 @@ export async function apiClient<T>(
 
   let response = await fetch(url, {
     ...options,
+    credentials: 'include',
     headers,
   });
 
-  // Handle 401 Unauthorized: Attempt token refresh
+  // Handle 401 Unauthorized: Single-flight cookie refresh
   if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/signup')) {
-    const storedRefresh = getRefreshToken();
-    if (storedRefresh) {
-      try {
-        const refreshRes = await fetch('/api/v1/auth/refresh', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: storedRefresh }),
-        });
-
-        if (refreshRes.ok) {
-          const refreshData = await refreshRes.json();
-          const newAccessToken = refreshData.token || refreshData.accessToken;
-          const newRefreshToken = refreshData.refreshToken;
-
-          if (newAccessToken) {
-            setAccessToken(newAccessToken);
-            if (newRefreshToken) {
-              const isPersistent = !!localStorage.getItem('kidstoon_refresh_token');
-              setRefreshToken(newRefreshToken, isPersistent);
-            }
-            headers.set('Authorization', `Bearer ${newAccessToken}`);
-            // Retry original request
-            response = await fetch(url, { ...options, headers });
-          }
-        } else {
-          setAccessToken(null);
-          setRefreshToken(null);
-        }
-      } catch (e) {
-        setAccessToken(null);
-        setRefreshToken(null);
-      }
+    const newAccessToken = await refreshAccessTokenSingleFlight();
+    if (newAccessToken) {
+      headers.set('Authorization', `Bearer ${newAccessToken}`);
+      response = await fetch(url, { ...options, credentials: 'include', headers });
     }
   }
 

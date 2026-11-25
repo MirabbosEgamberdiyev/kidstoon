@@ -3,6 +3,7 @@ import {
   StaffUser,
   StaffRole,
   StaffLoginResponse,
+  StaffEnrollSetupResponse,
 } from '../types';
 import {
   staffApi,
@@ -22,7 +23,9 @@ interface StaffAuthContextType {
   stopImpersonation: () => void;
   login: (email: string, password: string) => Promise<StaffLoginResponse>;
   verifyMfa: (mfaToken: string, code: string) => Promise<void>;
-  logout: () => void;
+  setupEnrollment: (mfaToken: string) => Promise<StaffEnrollSetupResponse>;
+  completeEnrollment: (mfaToken: string, code: string, newPassword?: string) => Promise<void>;
+  logout: () => Promise<void>;
   hasRole: (roles: StaffRole[]) => boolean;
 }
 
@@ -73,12 +76,32 @@ export const StaffAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const logout = () => {
-    setAccessToken(null);
-    setActiveImpersonation(null);
-    setImpersonationState(null);
-    setStaff(null);
-    window.location.href = '/login';
+  const setupEnrollment = async (mfaToken: string): Promise<StaffEnrollSetupResponse> => {
+    return staffApi.setupEnrollment(mfaToken);
+  };
+
+  const completeEnrollment = async (mfaToken: string, code: string, newPassword?: string): Promise<void> => {
+    const res = await staffApi.completeEnrollment(mfaToken, code, newPassword);
+    if (res.accessToken && res.staff) {
+      setAccessToken(res.accessToken);
+      setStaff(res.staff);
+    } else {
+      throw new Error('Invalid staff enrollment response');
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await staffApi.logout();
+    } catch {
+      // ignore cookie cleanup errors on client logout
+    } finally {
+      setAccessToken(null);
+      setActiveImpersonation(null);
+      setImpersonationState(null);
+      setStaff(null);
+      window.location.href = '/login';
+    }
   };
 
   const startImpersonation = async (tenantId: string, tenantName: string, reason: string) => {
@@ -115,6 +138,8 @@ export const StaffAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         stopImpersonation,
         login,
         verifyMfa,
+        setupEnrollment,
+        completeEnrollment,
         logout,
         hasRole,
       }}

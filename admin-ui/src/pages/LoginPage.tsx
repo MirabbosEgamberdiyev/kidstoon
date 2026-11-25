@@ -5,14 +5,18 @@ import { ShieldCheck, KeyRound, Mail, Lock, ArrowRight } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { login, verifyMfa } = useStaffAuth();
+  const { login, verifyMfa, setupEnrollment, completeEnrollment } = useStaffAuth();
 
-  // Step 1: Credentials, Step 2: 2FA TOTP
-  const [step, setStep] = useState<'CREDENTIALS' | 'MFA'>('CREDENTIALS');
+  // Step 1: Credentials, Step 2: 2FA TOTP or First-Login Enrollment
+  const [step, setStep] = useState<'CREDENTIALS' | 'MFA' | 'ENROLL'>('CREDENTIALS');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mfaToken, setMfaToken] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [enrollSecret, setEnrollSecret] = useState('');
+  const [enrollQrUri, setEnrollQrUri] = useState('');
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +28,14 @@ export const LoginPage: React.FC = () => {
 
     try {
       const res = await login(email, password);
-      if (res.step === 'MFA_REQUIRED' && res.mfaToken) {
+      if (res.step === 'ENROLLMENT_REQUIRED' && res.mfaToken) {
+        setMfaToken(res.mfaToken);
+        const setup = await setupEnrollment(res.mfaToken);
+        setEnrollSecret(setup.secret);
+        setEnrollQrUri(setup.qrCodeUri);
+        setMustChangePassword(setup.mustChangePassword);
+        setStep('ENROLL');
+      } else if (res.step === 'MFA_REQUIRED' && res.mfaToken) {
         setMfaToken(res.mfaToken);
         setStep('MFA');
       } else if (res.step === 'AUTHENTICATED') {
@@ -32,6 +43,24 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       setError(err.message || 'Login failed');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEnrollSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (mustChangePassword && newPassword.length < 16) {
+      setError('New password must be at least 16 characters');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await completeEnrollment(mfaToken, totpCode, mustChangePassword ? newPassword : undefined);
+      navigate('/');
+    } catch (err: any) {
+      setError(err.message || 'Failed to complete enrollment');
     } finally {
       setIsLoading(false);
     }
@@ -120,6 +149,72 @@ export const LoginPage: React.FC = () => {
                   </>
                 )}
               </button>
+            </form>
+          ) : step === 'ENROLL' ? (
+            <form onSubmit={handleEnrollSubmit} className="space-y-4">
+              <div className="text-center">
+                <h3 className="text-base font-semibold text-white">Staff Security Enrollment</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Configure 2FA authenticator before accessing the portal.
+                </p>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs space-y-1.5">
+                <div className="text-slate-400">Authenticator Secret (Base32):</div>
+                <div className="font-mono text-indigo-400 break-all select-all">{enrollSecret}</div>
+                {enrollQrUri && (
+                  <div className="text-[11px] text-slate-500 break-all">URI: {enrollQrUri}</div>
+                )}
+              </div>
+
+              {mustChangePassword && (
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
+                    New Password (min 16 chars)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={16}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New strong password (16+ chars)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
+                  Verify 6-digit TOTP Code
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="000000"
+                  className="w-full text-center tracking-[0.5em] text-2xl font-mono bg-slate-950 border border-slate-800 rounded-lg py-3 text-indigo-400 placeholder-slate-700 focus:outline-none focus:border-indigo-500 transition"
+                />
+              </div>
+
+              <div className="flex space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setStep('CREDENTIALS')}
+                  className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-lg text-sm font-medium transition"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={isLoading || totpCode.length < 6}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg text-sm transition disabled:opacity-50"
+                >
+                  {isLoading ? 'Completing...' : 'Complete Enrollment'}
+                </button>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleMfaSubmit} className="space-y-5">

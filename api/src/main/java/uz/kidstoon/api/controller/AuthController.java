@@ -3,15 +3,19 @@ package uz.kidstoon.api.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import uz.kidstoon.api.dto.AuthDtos.*;
+import uz.kidstoon.api.security.AuthCookieHelper;
 import uz.kidstoon.api.security.AuthExpressions;
+import uz.kidstoon.api.security.CsrfOriginValidator;
 import uz.kidstoon.api.service.AuthService;
 import uz.kidstoon.common.tenant.TenantContext;
 import uz.kidstoon.common.tenant.TenantContextHolder;
@@ -27,29 +31,49 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService authService;
+    private final AuthCookieHelper cookieHelper;
+    private final CsrfOriginValidator csrfOriginValidator;
 
     @Operation(summary = "Sign up as a new user & create tenant", description = "Registers user, provisions personal tenant, and issues tokens")
     @PostMapping("/signup")
-    public ResponseEntity<LoginResponse> signUp(@Valid @RequestBody SignUpRequest request, HttpServletRequest servletRequest) {
+    public ResponseEntity<LoginResponse> signUp(
+            @Valid @RequestBody SignUpRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
+    ) {
         String ip = servletRequest.getRemoteAddr();
         String userAgent = servletRequest.getHeader("User-Agent");
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.signUp(request, ip, userAgent));
+        LoginResponse response = authService.signUp(request, ip, userAgent);
+        attachRefreshCookieAndSanitize(response, servletResponse);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @Operation(summary = "Login to KidsToon Studio", description = "Authenticates user using email and Argon2id password hash")
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
+    ) {
         String ip = servletRequest.getRemoteAddr();
         String userAgent = servletRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(authService.login(request, ip, userAgent));
+        LoginResponse response = authService.login(request, ip, userAgent);
+        attachRefreshCookieAndSanitize(response, servletResponse);
+        return ResponseEntity.ok(response);
     }
 
     @Operation(summary = "Verify 2FA TOTP or Recovery Code", description = "Verifies second factor and exchanges MFA ticket for access & refresh tokens")
     @PostMapping("/mfa/verify")
-    public ResponseEntity<LoginResponse> verifyMfa(@Valid @RequestBody MfaVerifyRequest request, HttpServletRequest servletRequest) {
+    public ResponseEntity<LoginResponse> verifyMfa(
+            @Valid @RequestBody MfaVerifyRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
+    ) {
         String ip = servletRequest.getRemoteAddr();
         String userAgent = servletRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(authService.verifyMfa(request, ip, userAgent));
+        LoginResponse response = authService.verifyMfa(request, ip, userAgent);
+        attachRefreshCookieAndSanitize(response, servletResponse);
+        return ResponseEntity.ok(response);
     }
 
     @Operation(summary = "Generate 2FA Setup Keys", description = "Generates new TOTP Base32 secret, QR code URI, and 10 recovery codes")
@@ -71,31 +95,68 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Two-factor authentication enabled successfully"));
     }
 
-    @Operation(summary = "Rotate Refresh Token", description = "Exchanges rotating refresh token for a new access token with reuse detection")
+    @Operation(summary = "Rotate Refresh Token", description = "Exchanges rotating refresh cookie for a new access token with reuse detection")
     @PostMapping("/refresh")
-    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest request, HttpServletRequest servletRequest) {
+    public ResponseEntity<LoginResponse> refresh(
+            @CookieValue(name = AuthCookieHelper.USER_REFRESH_COOKIE, required = false) String cookieRefreshToken,
+            @RequestBody(required = false) RefreshTokenRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
+    ) {
+        boolean hasCookie = cookieRefreshToken != null && !cookieRefreshToken.isBlank();
+        csrfOriginValidator.validateOriginForCookie(servletRequest, hasCookie);
+
+        String effectiveToken = hasCookie
+                ? cookieRefreshToken
+                : (request != null ? request.getRefreshToken() : null);
+
         String ip = servletRequest.getRemoteAddr();
         String userAgent = servletRequest.getHeader("User-Agent");
-        return ResponseEntity.ok(authService.refreshToken(request, ip, userAgent));
+        LoginResponse response = authService.refreshToken(new RefreshTokenRequest(effectiveToken), ip, userAgent);
+        attachRefreshCookieAndSanitize(response, servletResponse);
+        return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "Logout single session", description = "Revokes current refresh token")
+    @Operation(summary = "Logout single session", description = "Revokes current refresh token and clears refresh cookie")
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@RequestBody(required = false) RefreshTokenRequest request) {
-        if (request != null && request.getRefreshToken() != null) {
-            authService.logout(request.getRefreshToken());
+    public ResponseEntity<Map<String, String>> logout(
+            @CookieValue(name = AuthCookieHelper.USER_REFRESH_COOKIE, required = false) String cookieRefreshToken,
+            @RequestBody(required = false) RefreshTokenRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse servletResponse
+    ) {
+        boolean hasCookie = cookieRefreshToken != null && !cookieRefreshToken.isBlank();
+        csrfOriginValidator.validateOriginForCookie(servletRequest, hasCookie);
+
+        String effectiveToken = hasCookie
+                ? cookieRefreshToken
+                : (request != null ? request.getRefreshToken() : null);
+        if (effectiveToken != null && !effectiveToken.isBlank()) {
+            authService.logout(effectiveToken);
         }
+        servletResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.clearUserRefreshCookie().toString());
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
     @Operation(summary = "Logout all sessions everywhere", description = "Revokes all refresh tokens across all devices")
     @PostMapping("/logout-all")
     @PreAuthorize(AuthExpressions.USER_SELF)
-    public ResponseEntity<Map<String, String>> logoutAll() {
+    public ResponseEntity<Map<String, String>> logoutAll(HttpServletResponse servletResponse) {
         UUID userId = TenantContextHolder.getContext().map(TenantContext::getUserId)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user required"));
         authService.logoutAll(userId);
+        servletResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.clearUserRefreshCookie().toString());
         return ResponseEntity.ok(Map.of("message", "All active sessions revoked"));
+    }
+
+    private void attachRefreshCookieAndSanitize(LoginResponse response, HttpServletResponse servletResponse) {
+        if (response != null && response.getRefreshToken() != null && !response.getRefreshToken().isBlank()) {
+            servletResponse.addHeader(
+                    HttpHeaders.SET_COOKIE,
+                    cookieHelper.userRefreshCookie(response.getRefreshToken()).toString()
+            );
+            response.setRefreshToken(null);
+        }
     }
 
     @Operation(summary = "Get Current User Profile & Tenants", description = "Returns profile and list of accessible tenant memberships")

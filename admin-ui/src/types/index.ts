@@ -14,11 +14,18 @@ export interface StaffUser {
 }
 
 export interface StaffLoginResponse {
-  step: 'MFA_REQUIRED' | 'AUTHENTICATED';
+  step: 'MFA_REQUIRED' | 'ENROLLMENT_REQUIRED' | 'AUTHENTICATED';
   mfaToken?: string;
   accessToken?: string;
-  refreshToken?: string;
   staff?: StaffUser;
+  enrollmentRequired?: boolean;
+  mustChangePassword?: boolean;
+}
+
+export interface StaffEnrollSetupResponse {
+  qrCodeUri: string;
+  secret: string;
+  mustChangePassword: boolean;
 }
 
 export type TenantStatus = 'ACTIVE' | 'SUSPENDED' | 'DELETED';

@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.domain.entity.RefreshToken;
 import uz.kidstoon.domain.repository.RefreshTokenRepository;
+import uz.kidstoon.domain.repository.StaffRefreshTokenRepository;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.UUID;
 public class RefreshTokenRevocationService {
 
     private final RefreshTokenRepository refreshTokenRepository;
+    private final StaffRefreshTokenRepository staffRefreshTokenRepository;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeAllUserSessionsInNewTx(UUID userId) {
@@ -29,5 +31,10 @@ public class RefreshTokenRevocationService {
             t.setRevokedAt(now);
         }
         refreshTokenRepository.saveAll(activeTokens);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void revokeAllStaffSessionsInNewTx(UUID staffId) {
+        staffRefreshTokenRepository.revokeAllByStaffId(staffId, Instant.now());
     }
 }

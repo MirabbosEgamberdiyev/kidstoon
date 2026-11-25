@@ -15,6 +15,7 @@ import uz.kidstoon.domain.entity.RefreshToken;
 import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.entity.UserAccount;
 import uz.kidstoon.domain.repository.RefreshTokenRepository;
+import uz.kidstoon.domain.repository.StaffRefreshTokenRepository;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -41,7 +42,11 @@ class RefreshTokenServiceTest {
                 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                 "v1", "", false
         );
-        service = new RefreshTokenService(repository, new RefreshTokenRevocationService(repository), jwtProps);
+        service = new RefreshTokenService(
+                repository,
+                new RefreshTokenRevocationService(repository, Mockito.mock(StaffRefreshTokenRepository.class)),
+                jwtProps
+        );
     }
 
     @Test

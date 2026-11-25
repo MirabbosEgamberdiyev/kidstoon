@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import uz.kidstoon.api.dto.AuthDtos.*;
 import uz.kidstoon.api.security.JwtTokenProvider;
 import uz.kidstoon.api.security.MfaAttemptService;
+import uz.kidstoon.api.security.StaffRefreshTokenService;
 import uz.kidstoon.api.security.TotpService;
 import uz.kidstoon.common.enums.*;
 import uz.kidstoon.common.error.ErrorCode;
@@ -41,6 +42,7 @@ public class StaffService {
     private final EnvelopeEncryptionService encryptionService;
     private final MfaAttemptService mfaAttemptService;
     private final LoginAttemptService loginAttemptService;
+    private final StaffRefreshTokenService staffRefreshTokenService;
     private volatile String dummyPasswordHash;
 
     @Transactional
@@ -81,10 +83,12 @@ public class StaffService {
             String enrollToken = tokenProvider.generateStaffEnrollmentToken(
                     staff.getId(), UUID.randomUUID().toString(), staff.isMustChangePassword(), missingMfa);
             return StaffLoginResponse.builder()
+                    .step("ENROLLMENT_REQUIRED")
                     .staffId(staff.getId())
                     .email(staff.getEmail())
                     .displayName(staff.getDisplayName())
                     .role(staff.getRole())
+                    .staff(toStaffUserDto(staff))
                     .mfaRequired(true)
                     .enrollmentRequired(true)
                     .mustChangePassword(staff.isMustChangePassword())
@@ -97,10 +101,12 @@ public class StaffService {
         // Staff login requires mandatory MFA
         String mfaToken = generateStaffMfaToken(staff.getId());
         return StaffLoginResponse.builder()
+                .step("MFA_REQUIRED")
                 .staffId(staff.getId())
                 .email(staff.getEmail())
                 .displayName(staff.getDisplayName())
                 .role(staff.getRole())
+                .staff(toStaffUserDto(staff))
                 .mfaRequired(true)
                 .enrollmentRequired(false)
                 .mustChangePassword(false)
@@ -144,16 +150,7 @@ public class StaffService {
         mfaAttemptService.consumeTicket(jti, staffId, "STAFF", ticketExp);
 
         String token = tokenProvider.generateStaffToken(staff);
-        return StaffLoginResponse.builder()
-                .token(token)
-                .staffId(staff.getId())
-                .email(staff.getEmail())
-                .displayName(staff.getDisplayName())
-                .role(staff.getRole())
-                .mfaRequired(false)
-                .enrollmentRequired(false)
-                .mustChangePassword(false)
-                .build();
+        return buildAuthenticatedStaffResponse(staff, token);
     }
 
     @Transactional
@@ -233,16 +230,7 @@ public class StaffService {
         mfaAttemptService.consumeTicket(jti, staffId, "STAFF_ENROLL", ticketExp);
 
         String token = tokenProvider.generateStaffToken(staff);
-        return StaffLoginResponse.builder()
-                .token(token)
-                .staffId(staff.getId())
-                .email(staff.getEmail())
-                .displayName(staff.getDisplayName())
-                .role(staff.getRole())
-                .mfaRequired(false)
-                .enrollmentRequired(false)
-                .mustChangePassword(false)
-                .build();
+        return buildAuthenticatedStaffResponse(staff, token);
     }
 
     @Transactional(readOnly = true)
@@ -262,14 +250,46 @@ public class StaffService {
         }
 
         String token = tokenProvider.generateStaffToken(staff);
+        return buildAuthenticatedStaffResponse(staff, token);
+    }
+
+    @Transactional
+    public String issueStaffSessionRefreshToken(UUID staffId, String ip, String userAgent) {
+        StaffUser staff = staffUserRepository.findById(staffId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Staff user not found"));
+        return staffRefreshTokenService.createStaffRefreshToken(staff, ip, userAgent);
+    }
+
+    @Transactional
+    public StaffRefreshSession refreshWithCookie(String rawRefreshToken, String ip, String userAgent) {
+        var rotated = staffRefreshTokenService.rotateStaffRefreshToken(rawRefreshToken, ip, userAgent);
+        StaffUser staff = rotated.staff();
+        String accessToken = tokenProvider.generateStaffToken(staff);
+        return new StaffRefreshSession(buildAuthenticatedStaffResponse(staff, accessToken), rotated.rawToken());
+    }
+
+    @Transactional
+    public void revokeStaffSessionCookie(String rawRefreshToken) {
+        staffRefreshTokenService.revokeStaffToken(rawRefreshToken);
+    }
+
+    private StaffLoginResponse buildAuthenticatedStaffResponse(StaffUser staff, String token) {
         return StaffLoginResponse.builder()
+                .step("AUTHENTICATED")
+                .accessToken(token)
                 .token(token)
                 .staffId(staff.getId())
                 .email(staff.getEmail())
                 .displayName(staff.getDisplayName())
                 .role(staff.getRole())
+                .staff(toStaffUserDto(staff))
                 .mfaRequired(false)
+                .enrollmentRequired(false)
+                .mustChangePassword(false)
                 .build();
+    }
+
+    public record StaffRefreshSession(StaffLoginResponse response, String refreshToken) {
     }
 
     @Transactional(readOnly = true)

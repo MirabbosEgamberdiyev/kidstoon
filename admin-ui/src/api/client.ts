@@ -1,6 +1,7 @@
 import {
   StaffUser,
   StaffLoginResponse,
+  StaffEnrollSetupResponse,
   Tenant,
   TenantDetailResponse,
   AppUser,
@@ -26,9 +27,8 @@ import {
 
 const API_BASE_URL = '/api/v1';
 
-// In-Memory Token Management (Strictly NO tokens in localStorage)
+// In-Memory Access Token Only (Refresh tokens live strictly in HttpOnly SameSite=Strict cookies)
 let inMemoryAccessToken: string | null = null;
-let inMemoryRefreshToken: string | null = null;
 
 // Active Impersonation Context (Session Memory)
 export interface ImpersonationState {
@@ -49,11 +49,11 @@ export function setAccessToken(token: string | null) {
 }
 
 export function getRefreshToken(): string | null {
-  return inMemoryRefreshToken;
+  return null;
 }
 
-export function setRefreshToken(token: string | null) {
-  inMemoryRefreshToken = token;
+export function setRefreshToken(_token: string | null) {
+  // No-op: staff refresh tokens are managed via HttpOnly cookies.
 }
 
 export function getActiveImpersonation(): ImpersonationState | null {
@@ -64,16 +64,40 @@ export function setActiveImpersonation(state: ImpersonationState | null) {
   activeImpersonation = state;
 }
 
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let staffRefreshPromise: Promise<string | null> | null = null;
 
-function subscribeTokenRefresh(cb: (token: string) => void) {
-  refreshSubscribers.push(cb);
-}
+async function refreshStaffTokenSingleFlight(): Promise<string | null> {
+  if (staffRefreshPromise) {
+    return staffRefreshPromise;
+  }
 
-function onRefreshed(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
+  staffRefreshPromise = (async () => {
+    try {
+      const refreshResponse = await fetch(`${API_BASE_URL}/staff/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (!refreshResponse.ok) {
+        return null;
+      }
+
+      const data: StaffLoginResponse = await refreshResponse.json();
+      if (data.accessToken) {
+        setAccessToken(data.accessToken);
+        return data.accessToken;
+      }
+      return null;
+    } catch (err) {
+      console.error('Staff token refresh failed', err);
+      return null;
+    } finally {
+      staffRefreshPromise = null;
+    }
+  })();
+
+  return staffRefreshPromise;
 }
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -96,43 +120,15 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
+    credentials: 'include',
     headers,
   });
 
-  // Handle 401 Unauthorized with token refresh
+  // Handle 401 Unauthorized with single-flight cookie refresh
   if (response.status === 401 && !endpoint.includes('/staff/auth/')) {
-    if (!isRefreshing) {
-      isRefreshing = true;
-      try {
-        const refreshResponse = await fetch(`${API_BASE_URL}/staff/auth/refresh`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(inMemoryAccessToken ? { Authorization: `Bearer ${inMemoryAccessToken}` } : {}),
-          },
-        });
-
-        if (refreshResponse.ok) {
-          const data: StaffLoginResponse = await refreshResponse.json();
-          if (data.accessToken) {
-            setAccessToken(data.accessToken);
-            isRefreshing = false;
-            onRefreshed(data.accessToken);
-            // Retry original request
-            return apiFetch<T>(endpoint, options);
-          }
-        }
-      } catch (err) {
-        console.error('Staff token refresh failed', err);
-      }
-      isRefreshing = false;
-    } else {
-      // Wait for refresh to complete
-      return new Promise<T>((resolve) => {
-        subscribeTokenRefresh((newToken: string) => {
-          resolve(apiFetch<T>(endpoint, options));
-        });
-      });
+    const refreshed = await refreshStaffTokenSingleFlight();
+    if (refreshed) {
+      return apiFetch<T>(endpoint, options);
     }
 
     setAccessToken(null);
@@ -177,9 +173,23 @@ export const staffApi = {
       body: JSON.stringify({ mfaToken, code }),
     }),
 
+  setupEnrollment: (mfaToken: string) =>
+    apiFetch<StaffEnrollSetupResponse>('/staff/auth/enroll/setup', {
+      method: 'POST',
+      body: JSON.stringify({ mfaToken }),
+    }),
+
+  completeEnrollment: (mfaToken: string, code: string, newPassword?: string) =>
+    apiFetch<StaffLoginResponse>('/staff/auth/enroll/complete', {
+      method: 'POST',
+      body: JSON.stringify({ mfaToken, code, newPassword }),
+    }),
+
   getMe: () => apiFetch<StaffUser>('/staff/auth/me'),
 
   refresh: () => apiFetch<StaffLoginResponse>('/staff/auth/refresh', { method: 'POST' }),
+
+  logout: () => apiFetch<{ message: string }>('/staff/auth/logout', { method: 'POST' }),
 
   // Overview
   getOverview: () => apiFetch<OverviewMetrics>('/staff/overview'),

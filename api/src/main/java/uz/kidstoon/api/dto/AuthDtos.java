@@ -208,6 +208,8 @@ public class AuthDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class StaffLoginResponse {
+        private String step;
+        private String accessToken;
         private String token;
         @Builder.Default
         private String tokenType = "Bearer";
@@ -215,6 +217,7 @@ public class AuthDtos {
         private String email;
         private String displayName;
         private StaffRole role;
+        private StaffUserDto staff;
         private boolean mfaRequired;
         private boolean enrollmentRequired;
         private boolean mustChangePassword;

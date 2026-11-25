@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiClient, setAccessToken, setRefreshToken, getRefreshToken, setActiveTenantId, getActiveTenantId } from '../api/client';
+import { apiClient, setAccessToken, setRefreshToken, setActiveTenantId } from '../api/client';
 
 export interface UserDto {
   id: string;
@@ -98,31 +98,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Initialize auth on mount via refresh token
+  // Initialize auth on mount via HttpOnly refresh cookie
   useEffect(() => {
     const initAuth = async () => {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        setIsLoading(false);
-        return;
-      }
-
+      setRefreshToken(null);
       try {
         const refreshRes = await fetch('/api/v1/auth/refresh', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
         });
 
         if (refreshRes.ok) {
           const data: LoginResponse = await refreshRes.json();
-          handleLoginSuccess(data, !!localStorage.getItem('kidstoon_refresh_token'));
+          handleLoginSuccess(data, true);
         } else {
-          setRefreshToken(null);
           setAccessToken(null);
         }
       } catch (err) {
-        setRefreshToken(null);
         setAccessToken(null);
       } finally {
         setIsLoading(false);
@@ -193,14 +186,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    const refreshToken = getRefreshToken();
     try {
-      if (refreshToken) {
-        await apiClient('/auth/logout', {
-          method: 'POST',
-          body: JSON.stringify({ refreshToken }),
-        });
-      }
+      await apiClient('/auth/logout', {
+        method: 'POST',
+      });
     } catch {
       // ignore
     } finally {

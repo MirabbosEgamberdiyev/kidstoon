@@ -45,11 +45,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String clientIp = resolveClientIp(request);
         ConsumptionProbe probe;
 
-        // 2. Auth Endpoints: Rate limit per IP address
-        if (path.contains("/auth/login") || path.contains("/auth/register") || path.contains("/auth/forgot-password")) {
+        // 2. Auth, MFA, Enrollment & Refresh Endpoints: Strict rate limit per IP address
+        if (isAuthEndpoint(path)) {
             probe = rateLimiterService.probeAuthLimit(clientIp);
             if (!probe.isConsumed()) {
-                handleRateLimitExceeded(response, probe, "Too many login/registration attempts. Please wait.");
+                handleRateLimitExceeded(response, probe, "Too many authentication attempts. Please wait.");
                 return;
             }
         }
@@ -102,6 +102,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 message, waitForRefillSeconds
         );
         response.getWriter().write(jsonError);
+    }
+
+    private boolean isAuthEndpoint(String path) {
+        return path.contains("/auth/login")
+                || path.contains("/auth/signup")
+                || path.contains("/auth/register")
+                || path.contains("/auth/mfa")
+                || path.contains("/auth/enroll")
+                || path.contains("/auth/refresh")
+                || path.contains("/auth/forgot-password");
     }
 
     private String resolveClientIp(HttpServletRequest request) {
