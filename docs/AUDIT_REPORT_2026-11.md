@@ -3,7 +3,7 @@
 **Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
 **Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
 
-> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–4) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
+> **Remediation holati (yangilandi):** ✅ — tuzatilgan va testlar bilan tasdiqlangan (Stage 1–5) · ⏳ — qisman tuzatilgan (qolgan qismi keyingi bosqichlarda) · ❌ — hali ochiq (keyingi bosqichlar)
 
 > **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
 
@@ -104,10 +104,10 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 - `basicNack(tag, false, true)` barcha 6 ta stage workerda olib tashlandi; `RabbitStageRetryDispatcher` va `pipeline.<stage>.retry` TTL navbatlari (`30s · 2^(attempt-1)` + `attempt + 1`) bilan almashtirildi.
 - Retryable bo'lmagan xatolar yoki `attempt >= maxAttempts` (3) bo'lsa `StageExecutionCoordinator` + `JobFailureService.failAndRefund` kreditlarni qaytarib DLQ ga (`basicReject`) yuboradi.
 
-**P0-10 ❌ [Ochiq — Stage 5] Prod'da jim Mock fallback — bolalar xavfsizligi QC chetlab o'tiladi**
-- `pipeline/.../provider/ResilientLlmProvider.java:75-79,101-107` (Image/Music/Video ham) — primary yiqilsa `mock*` provayderga o'tadi.
-- `providers/.../llm/MockLlmProvider.java:15` — profilsiz oddiy `@Service`.
-- `MockLlmProvider:37` — `evaluateImageQuality` → `passed=true, kidSafe=true`. **Vision QC xato bo'lsa, har qanday rasm "bolalar uchun xavfsiz" deb o'tadi.**
+**P0-10 ✅ [Tuzatildi — Stage 5] Prod'da jim Mock fallback — bolalar xavfsizligi QC chetlab o'tiladi**
+- Barcha `Mock*Provider` klasslariga `@Profile({"local", "test"})` qo'yildi; bazaviy [application.yml](file:///d:/My-project/kidstoon-studio/app/src/main/resources/application.yml) dagi `MOCK` defaultlari olib tashlandi.
+- `ResilientLlm/Image/Music/VideoProvider` + `ResilientProviderSupport` endi xatoda jim mock fallback qilmaydi (`FAILED` loglanadi va exception tashlanadi).
+- `GeminiLlmProvider.evaluateImageQuality` & `generateScript`, `KlingVideoProvider` va `ImageStageWorker` (3 urinishdan keyin QC rad qilsa ham `bestResult` ni qabul qilish o'rniga xato berish) to'liq fail-closed holatga keltirildi; Google API kalitlari query paramdan `x-goog-api-key` headerga o'tkazildi.
 
 **P0-11 ⏳ [Qisman — Stage 1 2FA/Telegram ✅ / Stage 7 Job/Wizard UI ❌] Frontend soxta 2FA va soxta job holatini ko'rsatadi**
 - `user-ui/src/pages/creator/SettingsPage.tsx:66-96` — `/auth/mfa/setup` xato bo'lsa hardcode `JBSWY3DPEHPK3PXP` secret va soxta recovery kodlar; `/auth/mfa/enable` xatosi `.catch(()=>{})` bilan yutiladi va har ikki shoxda "muvaffaqiyat" o'rnatiladi.
@@ -132,7 +132,7 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-6 ✅ | Staff audit log noto'g'ri odamga yoziladi — principal null, "jadvaldagi birinchi staff"ga fallback | `StaffBillingController.java:225-233` |
 | P1-7 ✅ | Refresh suspended/o'chirilgan/tenantdan chiqarilgan foydalanuvchiga 30 kungacha VIEWER kirish beradi | `AuthService.java:116,208-209` |
 | P1-8 ✅ | [Tuzatildi — Stage 3] Payme cancel kreditlarni qaytaradi (`CreditService.revokeCredits`), `GetStatement` range queryga o'tdi; Click/Stripe `CANCELLED` buyurtmani tiriltirmaydi va summani tekshiradi; Stripe 300s timestamp tolerance | `PaymeMerchantService.java`, `ClickShopService.java`, `StripePaymentService.java` |
-| P1-9 ⏳ | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi *(Stage 2 RabbitMQ `tenantId` & AOP kontekst ✅ / Stage 5 provayder & byudjet ❌)* | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
+| P1-9 ✅ | [Tuzatildi — Stage 5] `ResilientProviderSupport` + `ProviderCostTracker` har bir provayder chaqiruvida `TenantContextHolder` va `MDC.jobId` orqali `tenantId`/`jobId` ni bog'laydi; `validateBudget(null)` fail-closed (`ACCESS_DENIED`) | `ResilientProviderSupport.java`, `ProviderCostTracker.java` |
 | P1-10 ✅ | Controllerlar JPA entity qaytaradi (`TenantController`, `StaffAdminController` DTO'ga o'tkazildi, secretlarga `@JsonIgnore` qo'yildi) | `TenantController.java`, `StaffAdminController.java` |
 | P1-11 ✅ | [Tuzatildi — Stage 4] Parallel `CHARACTERS`/`MUSIC` join (`V14` `characters_completed`, `music_completed` + `findByIdWithLock` + `completeParallelBranch`) har ikki tugash tartibida xatosiz ishlaydi | `JobStateMachine.java`, `CharacterStageWorker.java`, `MusicStageWorker.java`, `V14` |
 | P1-12 ❌ | FFmpeg timeout hech qachon ishlamaydi — stdout EOF gacha o'qiladi, keyin `waitFor` | `render/.../ffmpeg/ProcessExecutor.java:31-38` |
@@ -141,8 +141,8 @@ Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigac
 | P1-15 ❌ | Har qanday vaqtinchalik xato (timeout/5xx) YouTube hisobini NEEDS_RECONNECT qiladi; `invalid_grant` farqlanmaydi | `GoogleOAuthService.java:218-222` |
 | P1-16 ✅ | YouTube hisobi upsert `(tenant_id, google_subject)` bo'yicha tenantga bog'landi (`V13`, `GoogleOAuthService`) | `GoogleOAuthService.java`, `V13` |
 | P1-17 ✅ | Presigned URL va S3 kalit tekshiruvi barcha obyektlarda `tenants/{tenantId}/...` prefiksini majburiy qildi (15m TTL) | `TenantStorageKeyResolver.java` |
-| P1-18 ❌ | Provayder HTTP chaqiruvlarida timeout yo'q, `.block()` muddatsiz → listener thread va DB ulanishi abadiy band | `providers/.../config/WebClientConfig.java:12-19` |
-| P1-19 ❌ | Kling klip yuklab olish doim yiqiladi (256KB `maxInMemorySize`) → jimgina Ken Burns | `KlingVideoProvider.java:~84-88` |
+| P1-18 ✅ | [Tuzatildi — Stage 5] `WebClientConfig` connect (5s), response/read/write (60s) timeout va 16 MB codec limiti bilan sozlandi; barcha `.block(Duration)` cheklangan va `ProviderHttpSupport` 429 (`Retry-After`) + 5xx retry qo'llaydi | `WebClientConfig.java`, `ProviderHttpSupport.java` |
+| P1-19 ✅ | [Tuzatildi — Stage 5] `KlingVideoProvider` `WebClient.create()` o'rniga injeksiya qilingan builder + `DataBufferUtils` stream-to-file va konfiguratsiya qilinadigan polling ishlatadi; xatolarda jimgina Ken Burns ga tushmaydi | `KlingVideoProvider.java`, `ProviderHttpSupport.java` |
 | P1-20 ✅ | [Tuzatildi — Stage 4] `RabbitMqTopologyConfig` `SimpleRabbitListenerContainerFactoryConfigurer` orqali `yml` sozlamalarini qo'llaydi; og'ir navbatlar (`clips`, `render`, `distribution`) uchun `heavyStageRabbitListenerContainerFactory` (`prefetch=1`) yaratildi | `RabbitMqTopologyConfig.java` |
 | P1-21 ❌ | KEDA `q.render.jobs` ni kuzatadi, haqiqiy navbat `pipeline.render`; HPA va KEDA bir Deployment uchun kurashadi | `deploy/k8s/13-keda-scaledobject.yaml:22`, `12-hpa.yaml` |
 | P1-22 ❌ | Render worker: probe yo'q; `sh -c` exec'siz → SIGTERM Java'ga yetmaydi; RWX PVC `standard` class'da Pending | `Dockerfile.render-worker:80`, `k8s/11`, `03-pvc.yaml` |
