@@ -396,10 +396,18 @@ public class JobController {
         }
 
         StageType retryStage = job.getCurrentStage() != null ? job.getCurrentStage() : StageType.SCRIPT;
+        if (retryStage == StageType.SCRIPT) {
+            job.setCharactersCompleted(false);
+            job.setMusicCompleted(false);
+        } else if (retryStage == StageType.CHARACTERS) {
+            job.setCharactersCompleted(false);
+        } else if (retryStage == StageType.MUSIC) {
+            job.setMusicCompleted(false);
+        }
         JobStatus targetStatus = switch (retryStage) {
             case SCRIPT -> JobStatus.PENDING;
             case CHARACTERS -> JobStatus.SCRIPT_READY;
-            case MUSIC -> JobStatus.CHARACTERS_READY;
+            case MUSIC -> job.isCharactersCompleted() ? JobStatus.CHARACTERS_READY : JobStatus.SCRIPT_READY;
             case IMAGES -> JobStatus.MUSIC_READY;
             case CLIPS -> JobStatus.IMAGES_READY;
             case RENDER -> JobStatus.CLIPS_READY;

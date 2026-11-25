@@ -104,6 +104,45 @@ class JobStateMachineTest {
     }
 
     @Test
+    @DisplayName("P1-11: Should allow parallel MUSIC stage to complete before CHARACTERS and converge to IMAGES only when both complete")
+    void shouldAllowMusicToCompleteBeforeCharactersFromScriptReady() {
+        stateMachine.transition(job, JobStatus.SCRIPT_READY);
+
+        // MUSIC finishes before CHARACTERS
+        assertThat(stateMachine.canTransition(job.getStatus(), JobStatus.MUSIC_READY)).isTrue();
+        boolean firstReady = stateMachine.completeParallelBranch(job, StageType.MUSIC);
+        assertThat(firstReady).isFalse();
+        assertThat(job.getStatus()).isEqualTo(JobStatus.MUSIC_READY);
+        assertThat(job.isMusicCompleted()).isTrue();
+        assertThat(job.isCharactersCompleted()).isFalse();
+
+        // CHARACTERS finishes second -> converges to IMAGES
+        boolean secondReady = stateMachine.completeParallelBranch(job, StageType.CHARACTERS);
+        assertThat(secondReady).isTrue();
+        assertThat(job.getStatus()).isEqualTo(JobStatus.MUSIC_READY);
+        assertThat(job.getCurrentStage()).isEqualTo(StageType.IMAGES);
+        assertThat(job.isCharactersCompleted()).isTrue();
+
+        stateMachine.transition(job, JobStatus.IMAGES_READY);
+        assertThat(job.getStatus()).isEqualTo(JobStatus.IMAGES_READY);
+    }
+
+    @Test
+    @DisplayName("P1-11: Should allow CHARACTERS before MUSIC and converge to IMAGES only once both finish")
+    void shouldJoinCharactersBeforeMusicAndTriggerImagesOnce() {
+        stateMachine.transition(job, JobStatus.SCRIPT_READY);
+
+        boolean firstReady = stateMachine.completeParallelBranch(job, StageType.CHARACTERS);
+        assertThat(firstReady).isFalse();
+        assertThat(job.getStatus()).isEqualTo(JobStatus.CHARACTERS_READY);
+
+        boolean secondReady = stateMachine.completeParallelBranch(job, StageType.MUSIC);
+        assertThat(secondReady).isTrue();
+        assertThat(job.getStatus()).isEqualTo(JobStatus.MUSIC_READY);
+        assertThat(job.getCurrentStage()).isEqualTo(StageType.IMAGES);
+    }
+
+    @Test
     @DisplayName("Should reject any transition out of terminal states (COMPLETED and CANCELLED)")
     void shouldNotAllowTransitionFromTerminalStates() {
         job.setStatus(JobStatus.COMPLETED);

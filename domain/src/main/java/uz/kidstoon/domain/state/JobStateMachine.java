@@ -26,7 +26,7 @@ public class JobStateMachine {
         ));
 
         map.put(JobStatus.SCRIPT_READY, EnumSet.of(
-                JobStatus.CHARACTERS_READY, JobStatus.FAILED, JobStatus.CANCELLED
+                JobStatus.CHARACTERS_READY, JobStatus.MUSIC_READY, JobStatus.FAILED, JobStatus.CANCELLED
         ));
 
         map.put(JobStatus.CHARACTERS_READY, EnumSet.of(
@@ -34,7 +34,7 @@ public class JobStateMachine {
         ));
 
         map.put(JobStatus.MUSIC_READY, EnumSet.of(
-                JobStatus.IMAGES_READY, JobStatus.FAILED, JobStatus.CANCELLED
+                JobStatus.CHARACTERS_READY, JobStatus.IMAGES_READY, JobStatus.FAILED, JobStatus.CANCELLED
         ));
 
         map.put(JobStatus.IMAGES_READY, EnumSet.of(
@@ -124,6 +124,49 @@ public class JobStateMachine {
             case CANCELLED -> job.setCancelledAt(Instant.now());
             case COMPLETED, PARTIALLY_COMPLETED, FAILED -> { /* terminal or semi-terminal */ }
         }
+    }
+
+    /**
+     * Completes one branch of the parallel (CHARACTERS || MUSIC) fan-out/join step.
+     * Caller should hold a pessimistic row lock on {@link VideoJob}.
+     *
+     * @return {@code true} when BOTH branches are now complete and IMAGES stage should be enqueued
+     */
+    public boolean completeParallelBranch(VideoJob job, StageType branch) {
+        if (branch != StageType.CHARACTERS && branch != StageType.MUSIC) {
+            throw new IllegalArgumentException("Parallel join only applies to CHARACTERS and MUSIC, got: " + branch);
+        }
+
+        if (branch == StageType.CHARACTERS) {
+            job.setCharactersCompleted(true);
+            if (job.isMusicCompleted()) {
+                if (job.getStatus() != JobStatus.MUSIC_READY && canTransition(job.getStatus(), JobStatus.MUSIC_READY)) {
+                    transition(job, JobStatus.MUSIC_READY);
+                }
+                job.setCurrentStage(StageType.IMAGES);
+                return true;
+            }
+            if (canTransition(job.getStatus(), JobStatus.CHARACTERS_READY)) {
+                transition(job, JobStatus.CHARACTERS_READY);
+            }
+            return false;
+        }
+
+        // branch == StageType.MUSIC
+        job.setMusicCompleted(true);
+        if (job.isCharactersCompleted()) {
+            if (canTransition(job.getStatus(), JobStatus.MUSIC_READY)) {
+                transition(job, JobStatus.MUSIC_READY);
+            }
+            job.setCurrentStage(StageType.IMAGES);
+            return true;
+        }
+
+        if (canTransition(job.getStatus(), JobStatus.MUSIC_READY)) {
+            transition(job, JobStatus.MUSIC_READY);
+            job.setCurrentStage(StageType.CHARACTERS);
+        }
+        return false;
     }
 
     /**

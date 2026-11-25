@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -67,7 +68,9 @@ public class CharacterStageWorker {
     ) throws IOException {
         log.info("Processing CHARACTERS stage for job: {}", event.getJobId());
 
-        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+        VideoJob job = jobRepository.findByIdWithLock(event.getJobId())
+                .or(() -> jobRepository.findById(event.getJobId()))
+                .orElse(null);
         if (job == null || job.getStatus() == JobStatus.CANCELLED) {
             channel.basicAck(deliveryTag, false);
             return;
@@ -81,6 +84,13 @@ public class CharacterStageWorker {
         }
 
         String inputHash = HashUtils.computeInputHash(job.getId(), StageType.CHARACTERS, script.getId());
+        Optional<JobStageRun> existingRun = stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                job.getId(), StageType.CHARACTERS, inputHash, StageStatus.SUCCESS);
+        if (existingRun.isPresent()) {
+            log.info("Idempotent hit: Reusing previous successful CHARACTERS run for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
         JobStageRun run = JobStageRun.builder()
                 .job(job)
                 .stage(StageType.CHARACTERS)
@@ -144,21 +154,26 @@ public class CharacterStageWorker {
                     );
                     StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, imageResult.getImageBytes(), "image/png");
 
-                    // Save Asset record
-                    Asset asset = Asset.builder()
-                            .tenant(job.getTenant())
-                            .job(job)
-                            .type(AssetType.CHARACTER_SHEET)
-                            .s3Key(metadata.getS3Key())
-                            .mime("image/png")
-                            .sizeBytes(metadata.getSizeBytes())
-                            .sha256(metadata.getSha256())
-                            .width(imageResult.getWidth())
-                            .height(imageResult.getHeight())
-                            .provider(imageProvider.getProviderName())
-                            .metadataJson(String.format("{\"characterName\": \"%s\"}", charName))
-                            .build();
-                    assetRepository.save(asset);
+                    // Save Asset record (with deterministic inputHash to prevent duplicates on retry)
+                    String assetHash = HashUtils.computeInputHash(job.getId(), AssetType.CHARACTER_SHEET, charName);
+                    Asset asset = assetRepository.findFirstByInputHash(assetHash).orElse(null);
+                    if (asset == null) {
+                        asset = Asset.builder()
+                                .tenant(job.getTenant())
+                                .job(job)
+                                .type(AssetType.CHARACTER_SHEET)
+                                .inputHash(assetHash)
+                                .s3Key(metadata.getS3Key())
+                                .mime("image/png")
+                                .sizeBytes(metadata.getSizeBytes())
+                                .sha256(metadata.getSha256())
+                                .width(imageResult.getWidth())
+                                .height(imageResult.getHeight())
+                                .provider(imageProvider.getProviderName())
+                                .metadataJson(String.format("{\"characterName\": \"%s\"}", charName))
+                                .build();
+                        asset = assetRepository.save(asset);
+                    }
 
                     // Link or create character entity
                     if (characterEntity == null && job.getSeries() != null) {
@@ -179,7 +194,8 @@ public class CharacterStageWorker {
                 }
             }
 
-            stateMachine.transition(job, JobStatus.CHARACTERS_READY);
+            JobStatus prevStatus = job.getStatus();
+            boolean readyForImages = stateMachine.completeParallelBranch(job, StageType.CHARACTERS);
             job.addCost(totalCost);
             jobRepository.save(job);
 
@@ -189,14 +205,29 @@ public class CharacterStageWorker {
             run.setProvider(imageProvider.getProviderName());
             stageRunRepository.save(run);
 
+            if (readyForImages) {
+                outboxService.publish(
+                        "VideoJob", job.getId().toString(), "StageExecutionEvent",
+                        StageExecutionEvent.builder()
+                                .jobId(job.getId())
+                                .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
+                                .stage(StageType.IMAGES)
+                                .attempt(1)
+                                .inputHash(inputHash)
+                                .build()
+                );
+            }
+
             outboxService.publish(
                     "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                     JobStatusChangedEvent.builder()
                             .jobId(job.getId())
-                            .previousStatus(JobStatus.SCRIPT_READY)
-                            .newStatus(JobStatus.CHARACTERS_READY)
-                            .message("Qahramonlar ko‘rinishi tayyorlandi")
-                            .progressPercent(30)
+                            .previousStatus(prevStatus)
+                            .newStatus(job.getStatus())
+                            .message(readyForImages
+                                    ? "Qahramonlar va musiqa tayyorlandi"
+                                    : "Qahramonlar ko‘rinishi tayyorlandi")
+                            .progressPercent(readyForImages ? 45 : 30)
                             .build()
             );
 

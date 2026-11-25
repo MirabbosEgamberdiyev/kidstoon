@@ -109,6 +109,14 @@ public class VideoJob extends BaseEntity {
     @Builder.Default
     private boolean requiresScriptReview = false;
 
+    @Column(name = "characters_completed", nullable = false)
+    @Builder.Default
+    private boolean charactersCompleted = false;
+
+    @Column(name = "music_completed", nullable = false)
+    @Builder.Default
+    private boolean musicCompleted = false;
+
     @Column(name = "error_code", length = 100)
     private String errorCode;
 

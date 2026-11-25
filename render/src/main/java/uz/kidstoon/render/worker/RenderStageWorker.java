@@ -73,7 +73,7 @@ public class RenderStageWorker {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    @RabbitListener(queues = "pipeline.render", ackMode = "MANUAL")
+    @RabbitListener(queues = PipelineQueues.QUEUE_RENDER, ackMode = "MANUAL")
     public void processRenderStage(
             StageExecutionEvent event,
             Channel channel,
@@ -95,6 +95,12 @@ public class RenderStageWorker {
         }
 
         String inputHash = HashUtils.computeInputHash(job.getId(), StageType.RENDER, job.getDurationSec());
+        if (stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                job.getId(), StageType.RENDER, inputHash, StageStatus.SUCCESS).isPresent()) {
+            log.info("Idempotent hit: Reusing previous successful RENDER run for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
         JobStageRun run = JobStageRun.builder()
                 .job(job)
                 .stage(StageType.RENDER)

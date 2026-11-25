@@ -40,6 +40,7 @@ import uz.kidstoon.storage.service.StorageService;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -65,7 +66,9 @@ public class MusicStageWorker {
     ) throws IOException {
         log.info("Processing MUSIC stage for job: {}", event.getJobId());
 
-        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+        VideoJob job = jobRepository.findByIdWithLock(event.getJobId())
+                .or(() -> jobRepository.findById(event.getJobId()))
+                .orElse(null);
         if (job == null || job.getStatus() == JobStatus.CANCELLED) {
             channel.basicAck(deliveryTag, false);
             return;
@@ -79,6 +82,13 @@ public class MusicStageWorker {
         }
 
         String inputHash = HashUtils.computeInputHash(job.getId(), StageType.MUSIC, script.getId());
+        Optional<JobStageRun> existingRun = stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                job.getId(), StageType.MUSIC, inputHash, StageStatus.SUCCESS);
+        if (existingRun.isPresent()) {
+            log.info("Idempotent hit: Reusing previous successful MUSIC run for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
         JobStageRun run = JobStageRun.builder()
                 .job(job)
                 .stage(StageType.MUSIC)
@@ -129,21 +139,25 @@ public class MusicStageWorker {
             );
             StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, result.getAudioBytes(), result.getMimeType());
 
-            Asset musicAsset = Asset.builder()
-                    .tenant(job.getTenant())
-                    .job(job)
-                    .type(AssetType.MUSIC)
-                    .s3Key(metadata.getS3Key())
-                    .mime(result.getMimeType())
-                    .sizeBytes(metadata.getSizeBytes())
-                    .sha256(metadata.getSha256())
-                    .durationMs(actualMs)
-                    .provider(musicProvider.getProviderName())
-                    .metadataJson(String.format("{\"bpm\": %d, \"key\": \"%s\"}", bpm, key))
-                    .build();
-            assetRepository.save(musicAsset);
+            Asset musicAsset = assetRepository.findByJobIdAndType(job.getId(), AssetType.MUSIC)
+                    .stream()
+                    .findFirst()
+                    .orElseGet(() -> assetRepository.save(Asset.builder()
+                            .tenant(job.getTenant())
+                            .job(job)
+                            .type(AssetType.MUSIC)
+                            .inputHash(inputHash)
+                            .s3Key(metadata.getS3Key())
+                            .mime(result.getMimeType())
+                            .sizeBytes(metadata.getSizeBytes())
+                            .sha256(metadata.getSha256())
+                            .durationMs(actualMs)
+                            .provider(musicProvider.getProviderName())
+                            .metadataJson(String.format("{\"bpm\": %d, \"key\": \"%s\"}", bpm, key))
+                            .build()));
 
-            stateMachine.transition(job, JobStatus.MUSIC_READY);
+            JobStatus prevStatus = job.getStatus();
+            boolean readyForImages = stateMachine.completeParallelBranch(job, StageType.MUSIC);
             job.addCost(result.getCostUsd() != null ? result.getCostUsd() : BigDecimal.ZERO);
             jobRepository.save(job);
 
@@ -154,26 +168,28 @@ public class MusicStageWorker {
             run.setProvider(musicProvider.getProviderName());
             stageRunRepository.save(run);
 
-            // Enqueue IMAGES stage
-            outboxService.publish(
-                    "VideoJob", job.getId().toString(), "StageExecutionEvent",
-                    StageExecutionEvent.builder()
-                            .jobId(job.getId())
-                            .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
-                            .stage(StageType.IMAGES)
-                            .attempt(1)
-                            .inputHash(musicAsset.getId().toString())
-                            .build()
-            );
+            // Enqueue IMAGES stage only once both CHARACTERS and MUSIC have finished
+            if (readyForImages) {
+                outboxService.publish(
+                        "VideoJob", job.getId().toString(), "StageExecutionEvent",
+                        StageExecutionEvent.builder()
+                                .jobId(job.getId())
+                                .tenantId(job.getTenant() != null ? job.getTenant().getId() : null)
+                                .stage(StageType.IMAGES)
+                                .attempt(1)
+                                .inputHash(musicAsset.getId().toString())
+                                .build()
+                );
+            }
 
             outboxService.publish(
                     "VideoJob", job.getId().toString(), "JobStatusChangedEvent",
                     JobStatusChangedEvent.builder()
                             .jobId(job.getId())
-                            .previousStatus(JobStatus.CHARACTERS_READY)
-                            .newStatus(JobStatus.MUSIC_READY)
-                            .message("Musiqa va qo‘shiq tayyorlandi")
-                            .progressPercent(45)
+                            .previousStatus(prevStatus)
+                            .newStatus(job.getStatus())
+                            .message(readyForImages ? "Musiqa va qo‘shiq tayyorlandi" : "Musiqa tayyorlandi, qahramonlar kutilmoqda")
+                            .progressPercent(readyForImages ? 45 : 30)
                             .build()
             );
 

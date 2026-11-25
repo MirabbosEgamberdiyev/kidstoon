@@ -77,6 +77,12 @@ public class ClipStageWorker {
         }
 
         String inputHash = HashUtils.computeInputHash(job.getId(), StageType.CLIPS, script.getId());
+        if (stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                job.getId(), StageType.CLIPS, inputHash, StageStatus.SUCCESS).isPresent()) {
+            log.info("Idempotent hit: Reusing previous successful CLIPS run for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
         JobStageRun run = JobStageRun.builder()
                 .job(job)
                 .stage(StageType.CLIPS)
@@ -148,6 +154,9 @@ public class ClipStageWorker {
                             sceneIndex, result.getDurationMs(), result.isFallbackKenBurns()
                     );
 
+                    if (assetRepository.findFirstByJobIdAndTypeAndSceneIndex(job.getId(), AssetType.SCENE_CLIP, sceneIndex).isPresent()) {
+                        continue;
+                    }
                     Asset clipAsset = Asset.builder()
                             .tenant(job.getTenant())
                             .job(job)

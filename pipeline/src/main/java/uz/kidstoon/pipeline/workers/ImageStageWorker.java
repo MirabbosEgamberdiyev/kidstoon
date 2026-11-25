@@ -41,6 +41,7 @@ import uz.kidstoon.storage.service.StorageService;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -80,6 +81,12 @@ public class ImageStageWorker {
         }
 
         String inputHash = HashUtils.computeInputHash(job.getId(), StageType.IMAGES, script.getId());
+        if (stageRunRepository.findFirstByJobIdAndStageAndInputHashAndStatus(
+                job.getId(), StageType.IMAGES, inputHash, StageStatus.SUCCESS).isPresent()) {
+            log.info("Idempotent hit: Reusing previous successful IMAGES run for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
         JobStageRun run = JobStageRun.builder()
                 .job(job)
                 .stage(StageType.IMAGES)
@@ -146,7 +153,10 @@ public class ImageStageWorker {
                     );
                     StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, finalImageBytes, "image/png");
 
-                    // Save Asset record
+                    // Save Asset record idempotently
+                    if (assetRepository.findFirstByJobIdAndTypeAndSceneIndex(job.getId(), AssetType.SCENE_IMAGE, sceneIndex).isPresent()) {
+                        continue;
+                    }
                     Asset sceneAsset = Asset.builder()
                             .tenant(job.getTenant())
                             .job(job)
