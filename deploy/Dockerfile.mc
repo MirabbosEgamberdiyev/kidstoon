@@ -1,4 +1,5 @@
+FROM minio/mc:RELEASE.2024-05-09T17-04-24Z AS mc-source
+
 FROM alpine:3.19
-RUN apk add --no-cache curl && \
-    curl -sS https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/bin/mc && \
-    chmod +x /usr/bin/mc
+COPY --from=mc-source /usr/bin/mc /usr/bin/mc
+RUN chmod +x /usr/bin/mc

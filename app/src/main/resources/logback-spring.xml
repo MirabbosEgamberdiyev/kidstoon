@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<configuration scan="true" scanPeriod="30 seconds">
+<configuration scan="false">
 
     <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="kidstoon-studio"/>
 
-    <!-- Console Appender for Local Development (Color-coded text) -->
+    <!-- Console Appender for Local Development (without docker/prod/kubernetes profiles) -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
             <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5level) [%blue(%t)] %cyan(%logger{36}) [%magenta(jobId=%X{jobId:-NONE}) %yellow(stage=%X{stage:-NONE})] - %msg%n%throwable</pattern>
         </encoder>
     </appender>
 
-    <!-- JSON Appender for Docker/Production/Kubernetes with full MDC context -->
+    <!-- Structured JSON Appender for Docker/Production/Kubernetes without PII -->
     <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
             <customFields>{"app":"${appName}"}</customFields>
+            <includeMdcKeyName>requestId</includeMdcKeyName>
+            <includeMdcKeyName>tenantId</includeMdcKeyName>
             <includeMdcKeyName>traceId</includeMdcKeyName>
             <includeMdcKeyName>spanId</includeMdcKeyName>
             <includeMdcKeyName>jobId</includeMdcKeyName>
             <includeMdcKeyName>stage</includeMdcKeyName>
             <includeMdcKeyName>channelId</includeMdcKeyName>
             <includeMdcKeyName>targetId</includeMdcKeyName>
-            <includeMdcKeyName>actorEmail</includeMdcKeyName>
             <fieldNames>
                 <timestamp>timestamp</timestamp>
                 <version>[ignore]</version>
@@ -33,15 +34,15 @@
         </encoder>
     </appender>
 
-    <!-- Profiles: Local uses Console, Docker / Prod uses structured JSON -->
-    <springProfile name="local,default,test">
+    <!-- Mutual exclusion avoids duplicate log lines when e.g. docker,local are both active -->
+    <springProfile name="!docker &amp; !prod &amp; !kubernetes">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>
         <logger name="uz.kidstoon" level="DEBUG"/>
     </springProfile>
 
-    <springProfile name="docker,prod,kubernetes">
+    <springProfile name="docker | prod | kubernetes">
         <root level="INFO">
             <appender-ref ref="JSON_CONSOLE"/>
         </root>
