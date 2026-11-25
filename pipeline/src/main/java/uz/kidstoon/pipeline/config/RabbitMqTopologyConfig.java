@@ -1,0 +1,166 @@
+package uz.kidstoon.pipeline.config;
+
+import org.springframework.amqp.core.*;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import uz.kidstoon.common.tracing.RabbitMQTraceContextAccessor;
+
+import java.util.Map;
+
+@Configuration
+public class RabbitMqTopologyConfig {
+
+    public static final String PIPELINE_EXCHANGE = "kidstoon.pipeline";
+    public static final String PIPELINE_DLX = "kidstoon.pipeline.dlx";
+
+    // Stage Queues
+    public static final String QUEUE_SCRIPT = "pipeline.script";
+    public static final String QUEUE_CHARACTERS = "pipeline.characters";
+    public static final String QUEUE_MUSIC = "pipeline.music";
+    public static final String QUEUE_IMAGES = "pipeline.images";
+    public static final String QUEUE_CLIPS = "pipeline.clips";
+    public static final String QUEUE_RENDER = "pipeline.render";
+    public static final String QUEUE_DISTRIBUTION = "pipeline.distribution";
+
+    // Routing Keys
+    public static final String RK_SCRIPT = "stage.script";
+    public static final String RK_CHARACTERS = "stage.characters";
+    public static final String RK_MUSIC = "stage.music";
+    public static final String RK_IMAGES = "stage.images";
+    public static final String RK_CLIPS = "stage.clips";
+    public static final String RK_RENDER = "stage.render";
+    public static final String RK_DISTRIBUTION = "stage.distribution";
+
+    @Bean
+    public MessageConverter jackson2JsonMessageConverter() {
+        return new Jackson2JsonMessageConverter();
+    }
+
+    @Bean
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter messageConverter) {
+        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        template.setMessageConverter(messageConverter);
+        template.setBeforePublishPostProcessors(message -> {
+            RabbitMQTraceContextAccessor.injectTraceContext(message.getMessageProperties().getHeaders(), null);
+            return message;
+        });
+        return template;
+    }
+
+    @Bean
+    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ConnectionFactory connectionFactory,
+            MessageConverter messageConverter
+    ) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(messageConverter);
+        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        factory.setAfterReceivePostProcessors(message -> {
+            RabbitMQTraceContextAccessor.extractAndSetTraceContext(message.getMessageProperties().getHeaders());
+            return message;
+        });
+        return factory;
+    }
+
+    // Direct Exchanges
+    @Bean
+    public DirectExchange pipelineExchange() {
+        return new DirectExchange(PIPELINE_EXCHANGE, true, false);
+    }
+
+    @Bean
+    public DirectExchange deadLetterExchange() {
+        return new DirectExchange(PIPELINE_DLX, true, false);
+    }
+
+    // Helper to build stage queue with DLX configuration and max priority
+    private Queue buildStageQueue(String name, String dlqRoutingKey) {
+        return QueueBuilder.durable(name)
+                .withArguments(Map.of(
+                        "x-dead-letter-exchange", PIPELINE_DLX,
+                        "x-dead-letter-routing-key", dlqRoutingKey,
+                        "x-max-priority", 10
+                ))
+                .build();
+    }
+
+    private Queue buildDlq(String name) {
+        return QueueBuilder.durable(name + ".dlq").build();
+    }
+
+    // 1. Script Stage
+    @Bean
+    public Queue scriptQueue() { return buildStageQueue(QUEUE_SCRIPT, RK_SCRIPT + ".dlq"); }
+    @Bean
+    public Queue scriptDlq() { return buildDlq(QUEUE_SCRIPT); }
+    @Bean
+    public Binding scriptBinding() { return BindingBuilder.bind(scriptQueue()).to(pipelineExchange()).with(RK_SCRIPT); }
+    @Bean
+    public Binding scriptDlqBinding() { return BindingBuilder.bind(scriptDlq()).to(deadLetterExchange()).with(RK_SCRIPT + ".dlq"); }
+
+    // 2. Characters Stage
+    @Bean
+    public Queue charactersQueue() { return buildStageQueue(QUEUE_CHARACTERS, RK_CHARACTERS + ".dlq"); }
+    @Bean
+    public Queue charactersDlq() { return buildDlq(QUEUE_CHARACTERS); }
+    @Bean
+    public Binding charactersBinding() { return BindingBuilder.bind(charactersQueue()).to(pipelineExchange()).with(RK_CHARACTERS); }
+    @Bean
+    public Binding charactersDlqBinding() { return BindingBuilder.bind(charactersDlq()).to(deadLetterExchange()).with(RK_CHARACTERS + ".dlq"); }
+
+    // 3. Music Stage
+    @Bean
+    public Queue musicQueue() { return buildStageQueue(QUEUE_MUSIC, RK_MUSIC + ".dlq"); }
+    @Bean
+    public Queue musicDlq() { return buildDlq(QUEUE_MUSIC); }
+    @Bean
+    public Binding musicBinding() { return BindingBuilder.bind(musicQueue()).to(pipelineExchange()).with(RK_MUSIC); }
+    @Bean
+    public Binding musicDlqBinding() { return BindingBuilder.bind(musicDlq()).to(deadLetterExchange()).with(RK_MUSIC + ".dlq"); }
+
+    // 4. Images Stage
+    @Bean
+    public Queue imagesQueue() { return buildStageQueue(QUEUE_IMAGES, RK_IMAGES + ".dlq"); }
+    @Bean
+    public Queue imagesDlq() { return buildDlq(QUEUE_IMAGES); }
+    @Bean
+    public Binding imagesBinding() { return BindingBuilder.bind(imagesQueue()).to(pipelineExchange()).with(RK_IMAGES); }
+    @Bean
+    public Binding imagesDlqBinding() { return BindingBuilder.bind(imagesDlq()).to(deadLetterExchange()).with(RK_IMAGES + ".dlq"); }
+
+    // 5. Clips Stage
+    @Bean
+    public Queue clipsQueue() { return buildStageQueue(QUEUE_CLIPS, RK_CLIPS + ".dlq"); }
+    @Bean
+    public Queue clipsDlq() { return buildDlq(QUEUE_CLIPS); }
+    @Bean
+    public Binding clipsBinding() { return BindingBuilder.bind(clipsQueue()).to(pipelineExchange()).with(RK_CLIPS); }
+    @Bean
+    public Binding clipsDlqBinding() { return BindingBuilder.bind(clipsDlq()).to(deadLetterExchange()).with(RK_CLIPS + ".dlq"); }
+
+    // 6. Render Stage
+    @Bean
+    public Queue renderQueue() { return buildStageQueue(QUEUE_RENDER, RK_RENDER + ".dlq"); }
+    @Bean
+    public Queue renderDlq() { return buildDlq(QUEUE_RENDER); }
+    @Bean
+    public Binding renderBinding() { return BindingBuilder.bind(renderQueue()).to(pipelineExchange()).with(RK_RENDER); }
+    @Bean
+    public Binding renderDlqBinding() { return BindingBuilder.bind(renderDlq()).to(deadLetterExchange()).with(RK_RENDER + ".dlq"); }
+
+    // 7. Distribution Stage
+    @Bean
+    public Queue distributionQueue() { return buildStageQueue(QUEUE_DISTRIBUTION, RK_DISTRIBUTION + ".dlq"); }
+    @Bean
+    public Queue distributionDlq() { return buildDlq(QUEUE_DISTRIBUTION); }
+    @Bean
+    public Binding distributionBinding() { return BindingBuilder.bind(distributionQueue()).to(pipelineExchange()).with(RK_DISTRIBUTION); }
+    @Bean
+    public Binding distributionDlqBinding() { return BindingBuilder.bind(distributionDlq()).to(deadLetterExchange()).with(RK_DISTRIBUTION + ".dlq"); }
+}

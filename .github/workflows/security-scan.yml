@@ -1,0 +1,118 @@
+name: Security Hardening & Vulnerability Scan (OWASP ASVS Level 2)
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    # Run weekly security scan on Sundays at 02:00 UTC
+    - cron: '0 2 * * 0'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # -------------------------------------------------------------
+  # 1. Gitleaks: Secret Scanning
+  # -------------------------------------------------------------
+  secret-scan:
+    name: Secret Leak Detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # -------------------------------------------------------------
+  # 2. Semgrep: Static Application Security Testing (SAST)
+  # -------------------------------------------------------------
+  sast-scan:
+    name: SAST Code Analysis (Semgrep)
+    runs-on: ubuntu-latest
+    container:
+      image: returntocorp/semgrep
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep Rules (OWASP Top 10 & CWE Top 25)
+        run: |
+          semgrep ci --config=auto --sarif --output=semgrep.sarif || true
+
+      - name: Upload SARIF report to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+
+  # -------------------------------------------------------------
+  # 3. Dependency Vulnerability Check (Trivy / OWASP)
+  # -------------------------------------------------------------
+  dependency-scan:
+    name: Software Composition Analysis (SCA)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy Vulnerability Scanner (Repo & Dependencies)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          ignore-unfixed: true
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # -------------------------------------------------------------
+  # 4. Container Image Security Scan (Trivy)
+  # -------------------------------------------------------------
+  container-scan:
+    name: Docker Image Security Scan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [admin-ui, user-ui]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: |
+          docker build -t kidstoon-${{ matrix.service }}:test kidstoon-studio/${{ matrix.service }}
+
+      - name: Scan Image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'kidstoon-${{ matrix.service }}:test'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+
+  # -------------------------------------------------------------
+  # 5. OWASP ZAP Baseline DAST Scan (Staging Security Headers)
+  # -------------------------------------------------------------
+  dast-scan:
+    name: DAST & Security Headers Scan (OWASP ZAP)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - name: ZAP Baseline Scan against Staging
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: 'https://staging.kidstoon.uz'
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-a'

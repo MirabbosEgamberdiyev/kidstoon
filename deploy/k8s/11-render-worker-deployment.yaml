@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kidstoon-render-worker
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: render-worker
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidstoon-studio
+      app.kubernetes.io/component: render-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kidstoon-studio
+        app.kubernetes.io/component: render-worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+    spec:
+      terminationGracePeriodSeconds: 180
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: render-worker
+          image: ghcr.io/kidstoon/kidstoon-render-worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: kidstoon-config
+            - secretRef:
+                name: kidstoon-secrets
+          resources:
+            requests:
+              cpu: "1000m"
+              memory: "2Gi"
+            limits:
+              cpu: "4000m"
+              memory: "4Gi"
+          volumeMounts:
+            - name: scratch-storage
+              mountPath: /tmp/kidstoon-renders
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: scratch-storage
+          persistentVolumeClaim:
+            claimName: kidstoon-render-scratch-pvc

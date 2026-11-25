@@ -1,0 +1,209 @@
+package uz.kidstoon.pipeline.workers;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.rabbitmq.client.Channel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import uz.kidstoon.common.enums.AssetType;
+import uz.kidstoon.common.enums.JobStatus;
+import uz.kidstoon.common.enums.StageStatus;
+import uz.kidstoon.common.enums.StageType;
+import uz.kidstoon.common.events.JobStatusChangedEvent;
+import uz.kidstoon.common.events.StageExecutionEvent;
+import uz.kidstoon.common.util.HashUtils;
+import uz.kidstoon.domain.entity.Asset;
+import uz.kidstoon.domain.entity.JobStageRun;
+import uz.kidstoon.domain.entity.Script;
+import uz.kidstoon.domain.entity.VideoJob;
+import uz.kidstoon.domain.outbox.OutboxService;
+import uz.kidstoon.domain.repository.AssetRepository;
+import uz.kidstoon.domain.repository.JobStageRunRepository;
+import uz.kidstoon.domain.repository.ScriptRepository;
+import uz.kidstoon.domain.repository.VideoJobRepository;
+import uz.kidstoon.domain.state.JobStateMachine;
+import uz.kidstoon.pipeline.config.RabbitMqTopologyConfig;
+import uz.kidstoon.providers.model.MusicGenerationResult;
+import uz.kidstoon.providers.model.MusicPromptRequest;
+import uz.kidstoon.providers.music.MusicProvider;
+import uz.kidstoon.storage.model.StoredObjectMetadata;
+import uz.kidstoon.storage.service.StorageService;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Instant;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class MusicStageWorker {
+
+    private final VideoJobRepository jobRepository;
+    private final ScriptRepository scriptRepository;
+    private final AssetRepository assetRepository;
+    private final JobStageRunRepository stageRunRepository;
+    private final MusicProvider musicProvider;
+    private final StorageService storageService;
+    private final JobStateMachine stateMachine;
+    private final OutboxService outboxService;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    @RabbitListener(queues = RabbitMqTopologyConfig.QUEUE_MUSIC, ackMode = "MANUAL")
+    public void processMusicStage(
+            StageExecutionEvent event,
+            Channel channel,
+            @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag
+    ) throws IOException {
+        log.info("Processing MUSIC stage for job: {}", event.getJobId());
+
+        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+        if (job == null || job.getStatus() == JobStatus.CANCELLED) {
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
+
+        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
+        if (script == null) {
+            log.error("No script found for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
+
+        String inputHash = HashUtils.computeInputHash(job.getId(), StageType.MUSIC, script.getId());
+        JobStageRun run = JobStageRun.builder()
+                .job(job)
+                .stage(StageType.MUSIC)
+                .attempt(event.getAttempt())
+                .status(StageStatus.RUNNING)
+                .inputHash(inputHash)
+                .startedAt(Instant.now())
+                .build();
+        stageRunRepository.save(run);
+
+        try {
+            JsonNode rootNode = objectMapper.readTree(script.getJsonPayload());
+            JsonNode songNode = rootNode.path("song");
+
+            String lyrics = songNode.path("lyrics").asText();
+            String musicStyle = songNode.path("musicStyleEn").asText("Happy toddler nursery rhyme");
+            int bpm = songNode.path("bpm").asInt(115);
+            String key = songNode.path("key").asText("C Major");
+
+            MusicPromptRequest musicRequest = MusicPromptRequest.builder()
+                    .lyrics(lyrics)
+                    .musicStyleEn(musicStyle)
+                    .targetDurationSec(job.getDurationSec())
+                    .bpm(bpm)
+                    .key(key)
+                    .build();
+
+            MusicGenerationResult result = musicProvider.generateMusic(musicRequest);
+
+            // Rescale scene timings if actual audio duration differs from planned duration
+            long actualMs = result.getActualDurationMs();
+            double actualSec = actualMs / 1000.0;
+            double plannedSec = job.getDurationSec();
+
+            if (Math.abs(actualSec - plannedSec) > 1.0 && actualSec > 5.0) {
+                log.info("Rescaling scene timings: planned={}s, actual={}s", plannedSec, actualSec);
+                rescaleSceneTimings(rootNode, plannedSec, actualSec);
+                script.setJsonPayload(objectMapper.writeValueAsString(rootNode));
+                scriptRepository.save(script);
+                job.setDurationSec((int) Math.round(actualSec));
+            }
+
+            // Save audio to S3
+            String s3Key = String.format("jobs/%s/audio/music_master.wav", job.getId());
+            StoredObjectMetadata metadata = storageService.uploadBytes(s3Key, result.getAudioBytes(), result.getMimeType());
+
+            Asset musicAsset = Asset.builder()
+                    .job(job)
+                    .type(AssetType.MUSIC)
+                    .s3Key(metadata.getS3Key())
+                    .mime(result.getMimeType())
+                    .sizeBytes(metadata.getSizeBytes())
+                    .sha256(metadata.getSha256())
+                    .durationMs(actualMs)
+                    .provider(musicProvider.getProviderName())
+                    .metadataJson(String.format("{\"bpm\": %d, \"key\": \"%s\"}", bpm, key))
+                    .build();
+            assetRepository.save(musicAsset);
+
+            stateMachine.transition(job, JobStatus.MUSIC_READY);
+            job.addCost(result.getCostUsd() != null ? result.getCostUsd() : BigDecimal.ZERO);
+            jobRepository.save(job);
+
+            run.setStatus(StageStatus.SUCCESS);
+            run.setFinishedAt(Instant.now());
+            run.setCostUsd(result.getCostUsd());
+            run.setOutputRef(musicAsset.getId().toString());
+            run.setProvider(musicProvider.getProviderName());
+            stageRunRepository.save(run);
+
+            // Enqueue IMAGES stage
+            outboxService.publish(
+                    "VideoJob", job.getId().toString(), "STAGE_READY",
+                    StageExecutionEvent.builder()
+                            .jobId(job.getId())
+                            .stage(StageType.IMAGES)
+                            .attempt(1)
+                            .inputHash(musicAsset.getId().toString())
+                            .build()
+            );
+
+            outboxService.publish(
+                    "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                    JobStatusChangedEvent.builder()
+                            .jobId(job.getId())
+                            .previousStatus(JobStatus.CHARACTERS_READY)
+                            .newStatus(JobStatus.MUSIC_READY)
+                            .message("Musiqa va qo‘shiq tayyorlandi")
+                            .progressPercent(45)
+                            .build()
+            );
+
+            channel.basicAck(deliveryTag, false);
+            log.info("Successfully completed MUSIC stage for job {}", job.getId());
+
+        } catch (Exception e) {
+            log.error("Failed to execute MUSIC stage for job {}", job.getId(), e);
+            run.setStatus(StageStatus.FAILED);
+            run.setFinishedAt(Instant.now());
+            run.setErrorMessage(e.getMessage());
+            stageRunRepository.save(run);
+
+            if (event.getAttempt() >= 3) {
+                job.setStatus(JobStatus.FAILED);
+                job.setErrorMessage("Music stage failed: " + e.getMessage());
+                jobRepository.save(job);
+                channel.basicReject(deliveryTag, false);
+            } else {
+                channel.basicNack(deliveryTag, false, true);
+            }
+        }
+    }
+
+    private void rescaleSceneTimings(JsonNode rootNode, double plannedSec, double actualSec) {
+        double ratio = actualSec / plannedSec;
+        JsonNode scenesNode = rootNode.path("scenes");
+        if (scenesNode.isArray()) {
+            ArrayNode scenesArray = (ArrayNode) scenesNode;
+            for (int i = 0; i < scenesArray.size(); i++) {
+                ObjectNode scene = (ObjectNode) scenesArray.get(i);
+                double originalStart = scene.path("startSec").asDouble();
+                double originalEnd = scene.path("endSec").asDouble();
+
+                scene.put("startSec", Math.round((originalStart * ratio) * 100.0) / 100.0);
+                scene.put("endSec", Math.round((originalEnd * ratio) * 100.0) / 100.0);
+            }
+        }
+    }
+}

@@ -1,0 +1,197 @@
+spring:
+  application:
+    name: kidstoon-studio
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
+  # ----------------------------------------------------------------------------
+  # Database & JPA
+  # ----------------------------------------------------------------------------
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:kidstoon}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USER:kidstoon}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: KidsToonHikariPool
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 300000
+      connection-timeout: 20000
+      max-lifetime: 1200000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  # ----------------------------------------------------------------------------
+  # RabbitMQ Messaging
+  # ----------------------------------------------------------------------------
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:${RABBITMQ_HOST:localhost}}
+    port: ${SPRING_RABBITMQ_PORT:${RABBITMQ_PORT:5672}}
+    username: ${SPRING_RABBITMQ_USERNAME:${RABBITMQ_USER:kidstoon}}
+    password: ${SPRING_RABBITMQ_PASSWORD:${RABBITMQ_PASSWORD:}}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 5
+        concurrency: 2
+        max-concurrency: 5
+        default-requeue-rejected: false
+
+  # ----------------------------------------------------------------------------
+  # Servlet / Multipart
+  # ----------------------------------------------------------------------------
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 500MB
+
+server:
+  port: ${SERVER_PORT:8080}
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
+
+# ------------------------------------------------------------------------------
+# Actuator & Observability
+# ------------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# ------------------------------------------------------------------------------
+# OpenAPI & Swagger
+# ------------------------------------------------------------------------------
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+
+# ==============================================================================
+# KidsToon Studio Configuration Baseline
+# ==============================================================================
+kidstoon:
+  # Pipeline Execution & Resilience
+  pipeline:
+    max-attempts: 3
+    stage-timeout-seconds:
+      script: 120
+      characters: 180
+      music: 300
+      images: 240
+      clips: 600
+      render: 900
+      distribution: 1200
+    concurrency: 4
+
+  # Budget Limits (USD)
+  budget:
+    per-job-usd: ${BUDGET_PER_JOB_USD:5.00}
+    per-day-usd: ${BUDGET_PER_DAY_USD:50.00}
+    per-month-usd: ${BUDGET_PER_MONTH_USD:1000.00}
+
+  # Providers
+  providers:
+    llm:
+      type: ${LLM_PROVIDER_TYPE:gemini}
+      model: ${GEMINI_MODEL:gemini-2.0-flash}
+      api-key: ${GEMINI_API_KEY:}
+      temperature: 0.7
+      max-output-tokens: 8192
+    music:
+      type: ${MUSIC_PROVIDER_TYPE:MOCK}
+      enabled: ${MUSIC_PROVIDER_ENABLED:true}
+      api-key: ${MUSIC_PROVIDER_API_KEY:}
+    image:
+      type: ${IMAGE_PROVIDER_TYPE:MOCK}
+      enabled: ${IMAGE_PROVIDER_ENABLED:true}
+      api-key: ${IMAGE_PROVIDER_API_KEY:}
+    video:
+      type: ${VIDEO_PROVIDER_TYPE:MOCK}
+      enabled: ${VIDEO_PROVIDER_ENABLED:true}
+      api-key: ${VIDEO_PROVIDER_API_KEY:}
+      max-concurrent: ${VIDEO_PROVIDER_MAX_CONCURRENT:3}
+
+  # Render Engine & FFmpeg
+  render:
+    ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${FFPROBE_PATH:ffprobe}
+    threads: ${RENDER_THREADS:4}
+    crf: ${RENDER_CRF:18}
+    preset: ${RENDER_PRESET:medium}
+    shorts-max-sec: ${RENDER_SHORTS_MAX_SEC:60}
+    fallback-mode: ${RENDER_FALLBACK_MODE:KEN_BURNS}
+
+  # S3 Object Storage
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    region: ${STORAGE_REGION:us-east-1}
+    bucket: ${STORAGE_BUCKET:kidstoon-assets}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    intermediate-retention-days: ${STORAGE_INTERMEDIATE_RETENTION_DAYS:7}
+
+  # YouTube Data API v3 & Quota Management
+  youtube:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/v1/youtube/oauth/callback}
+    upload-chunk-size-mb: ${YOUTUBE_UPLOAD_CHUNK_SIZE_MB:8}
+    anti-duplication-guard: ${YOUTUBE_ANTI_DUPLICATION_GUARD:true}
+    default-publish-mode: ${YOUTUBE_DEFAULT_PUBLISH_MODE:REQUIRE_APPROVAL}
+    max-uploads-per-channel-per-day: ${YOUTUBE_MAX_UPLOADS_PER_CHANNEL_PER_DAY:10}
+    quota:
+      daily-limit-per-project: ${YOUTUBE_DAILY_QUOTA_LIMIT:10000}
+      method-costs:
+        "videos.insert": 1600
+        "videos.list": 1
+        "videos.update": 50
+        "videos.delete": 50
+        "thumbnails.set": 50
+        "captions.insert": 400
+        "captions.list": 50
+        "captions.update": 450
+        "playlists.insert": 50
+        "playlistItems.insert": 50
+        "channels.list": 1
+        "commentThreads.list": 1
+        "comments.setModerationStatus": 50
+        "comments.insert": 50
+
+  # Security & Secret Vault
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    jwt-access-expiration-minutes: ${JWT_ACCESS_EXPIRATION_MINUTES:15}
+    jwt-refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:7}
+    token-encryption-key: ${TOKEN_ENCRYPTION_KEY:}
+    token-encryption-key-id: ${TOKEN_ENCRYPTION_KEY_ID:primary-key-v1}
+    previous-token-encryption-keys: ${TOKEN_ENCRYPTION_PREVIOUS_KEYS:}

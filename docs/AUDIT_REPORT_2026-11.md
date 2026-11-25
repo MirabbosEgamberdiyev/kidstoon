@@ -1,0 +1,480 @@
+# KidsToon Studio — 360° Arxitektura va Xavfsizlik Auditi
+
+**Sana:** 2026-11-25 · **Usul:** faqat o'qish (read-only) statik kod tahlili, kod ishga tushirilmagan
+**Qamrov:** 10 ta Maven moduli (332 Java fayl), `user-ui` + `admin-ui` (74 TS/TSX), 11 Flyway migratsiya, docker-compose, k8s, Helm, 4 GitHub workflow, Prometheus/Grafana.
+
+> **Belgilar:** ✅ — topilma kodda shaxsan qayta tekshirilgan · ⚠️ — ehtimoliy, ishga tushirib tasdiqlash kerak
+
+> **Promptdagi taxminlarga tuzatish:** Loyihada `core` va `render-worker` modullari yo'q — haqiqiy modullar: `common, domain, storage, providers, pipeline, render, youtube, scheduler, api, app`. Render worker **Node/Remotion emas**, Java + statik FFmpeg 6.1 (Playwright Java fallback bilan). Docker-compose'dagi Redis va MailHog kod tomonidan **umuman ishlatilmaydi**.
+
+---
+
+## 1. Executive Summary
+
+**Arxitektura barqarorligi balli: 3 / 10** (poydevor — 7/10, hozirgi ishlab chiqarishga tayyorlik — 2/10)
+
+Loyiha **to'g'ri g'oyalar ustiga qurilgan**, lekin ularning ko'pchiligi oxirigacha ulanmagan. Kod "tayyor ko'rinadi", ammo asosiy oqimlar (video generatsiya konveyeri, tenant izolatsiyasi, deploy) amalda ishlamaydi yoki xavfli.
+
+**Kuchli tomonlar**
+- Modullar grafigi toza va asiklik: `common → domain/storage/providers → pipeline/render/youtube → scheduler → api → app`; ArchUnit qoidalari bor.
+- Transactional Outbox, har bir stage uchun DLX/DLQ, ShedLock (`usingDbTime()`), `@Version` barcha entity'larda, `open-in-view: false`, `ddl-auto: validate`.
+- Kredit balansi: `PESSIMISTIC_WRITE` + `CHECK (balance >= 0)`; append-only ledger triggerlari; `payment_order.idempotency_key` unique.
+- AES-256-GCM to'g'ri ishlatilgan (har safar yangi 12-baytli tasodifiy IV, 128-bit tag, kalit rotatsiyasi).
+- YouTube kvotasi GCP-loyiha + Tinch okeani vaqti bo'yicha, pessimistic lock bilan atomik hisoblanadi.
+- FFmpeg argumentlari ro'yxat sifatida uzatiladi (shell injection yo'q), temp kataloglar `finally` da tozalanadi.
+- Refresh tokenlar SHA-256 hash ko'rinishida, rotatsiya zanjiri bilan; admin tokenlari faqat xotirada.
+- K8s: default-deny NetworkPolicy, ExternalSecrets, non-root, `drop: ALL`, PDB.
+
+**Zaif tomonlar (umumiy rasm)**
+1. **Tenant izolatsiyasi yo'q** — har qanday foydalanuvchi boshqa tenantning job/asset/seriya/YouTube hisobini o'qiy va o'zgartira oladi.
+2. **Xavfsizlik secretlari kodda hardcode** — JWT kaliti, to'lov provayderi kalitlari, seed SUPERADMIN paroli ochiq.
+3. **Konveyer SCRIPT bosqichidan keyin to'xtaydi** — outbox routing xato; retry cheksiz; mock provayderlar prod'da jim fallback.
+4. **Deploy yo'llarining hech biri ishlamaydi** — CI imij yig'maydi, prod deploy `echo` qiladi, k8s'da UI podlari CrashLoop.
+5. **Frontend soxta muvaffaqiyat ko'rsatadi** — 2FA, job yaratish, job progressi mock ma'lumot.
+6. **Testlar yolg'on ishonch beradi** — `CrossTenantSecurityTest` controllerlar umuman chaqirmaydigan metodni tekshiradi; integratsion testlar (Testcontainers) yo'q.
+
+---
+
+## 2. Modullar bo'yicha Tahliliy Jadval
+
+| Modul | Stek | Asosiy vazifa | Holat | Tayyorlik |
+|---|---|---|---|---|
+| `common` | Java 21 | Enumlar, `ErrorCode`, `TenantContextHolder`, eventlar | Toza, kichik | 🟢 80% |
+| `domain` | JPA, Flyway, PostgreSQL | 48 entity, 46 repo, migratsiyalar, billing, state machine | Repo'lar tenant-scoped emas; RLS ishlamaydi; V11 xavfli seed; triggerlar delete'ni bloklaydi | 🟠 50% |
+| `storage` | AWS SDK v2, MinIO | Yuklash, presigned URL | Butun fayl heap'ga; streamlar yopilmaydi; tenant tekshiruvi `jobs/` kalitlarida ishlamaydi | 🟠 50% |
+| `providers` | WebClient, Resilience4j | Gemini, Imagen, ElevenLabs, Kling | Timeout yo'q; 429 boshqaruvi yo'q; Kling 256KB limitda yiqiladi | 🟠 40% |
+| `pipeline` | Spring AMQP | Script→Characters/Music→Images→Clips stage workerlari | Routing xato, retry cheksiz, idempotent emas, mock fallback, refund yo'q | 🔴 25% |
+| `render` | Java + FFmpeg 6.1 | Kliplarni yig'ish, subtitr, render | Timeout ishlamaydi; uzun tranzaksiya; sahna tartibi kafolatlanmagan | 🟠 45% |
+| `youtube` | Google API v3 | OAuth, vault, kvota, resumable upload | Ack yo'q, rollback dublikat video yaratadi; `invalid_grant` farqlanmaydi; tenant-scoped emas | 🟠 45% |
+| `scheduler` | ShedLock | Outbox relay, publish, token health, watchdog | 1 ta scheduler thread; publish lock 50s juda qisqa | 🟠 50% |
+| `api` | Spring Security, JWT | 22 controller, auth, to'lovlar, SSE | IDOR hamma joyda; JWT default kalit; staff RBAC buzuq; to'lov secretlari hardcode | 🔴 25% |
+| `app` | Spring Boot 3.3.5 | Main, konfiguratsiya, logback | Default profil `local`; secret validatori noto'g'ri property'ni tekshiradi | 🟠 50% |
+| `user-ui` | React 18, Vite 5 | Creator Studio | 10 joyda mock fallback; JobDetail statik; SSE/polling yo'q; refresh token localStorage'da | 🔴 30% |
+| `admin-ui` | React 18, Vite 5 | Backoffice | Sessiya reload'da yo'qoladi; refresh muddatsiz | 🟠 50% |
+| DevOps | Compose, k8s, Helm, GH Actions | Deploy, monitoring | Hech bir yo'l ishlamaydi; alertlar hech qayerga bormaydi | 🔴 20% |
+
+---
+
+## 3. Kritik Muammolar (P0 / P1)
+
+### P0 — Zudlik bilan (prod'ga chiqishni bloklaydi)
+
+**P0-1 ✅ Butun tizim bo'ylab IDOR — tenantlararo to'liq kirish**
+- `api/.../controller/JobController.java:272,309,355,373,420,452,486,628` — `videoJobRepository.findById(id)`, tenant tekshiruvi yo'q (get, approve, reject, cancel, retry, download).
+- `SeriesController.java:39`, `YouTubeController.java:98,119` — `findAll()` barcha tenantlarning ma'lumotini qaytaradi.
+- `AssetController.java:39,48` — istalgan asset uchun presigned URL.
+- `CartoonCharacterController:45,55`, `DistributionTargetController:51,62`, `AnalyticsController:49` — xuddi shunday.
+- `JobController.java:123-134` — job boshqa tenantning series/character/preset'iga havola qila oladi.
+- `JobController.java:140-147` — tenant topilmasa `tenantRepository.findAll().findFirst()` ga fallback → job **tasodifiy tenantga** yoziladi.
+- Domain'da Hibernate `@Filter`/`@TenantId` yo'q; RLS siyosatlari (V5) bor, lekin `app.current_tenant_id` hech qachon o'rnatilmaydi va `FORCE ROW LEVEL SECURITY` yo'q.
+- **Ssenariy:** CREATOR rolidagi foydalanuvchi UUID'larni sanab, boshqa kompaniyaning videolarini yuklab oladi va job'larini bekor qiladi.
+
+**P0-2 ✅ JWT hardcode qilingan ochiq kalit bilan imzolanadi**
+- `api/.../security/JwtTokenProvider.java:29`, `AuthService.java:50`, `StaffService.java:45` — `${kidstoon.jwt.secret:KidsToonStudioSuperSecretKey...}`.
+- YAML va `StartupSecretsValidator` esa **boshqa** property'ni (`kidstoon.security.jwt-secret`) o'rnatadi/tekshiradi → validator o'tadi, imzo esa default kalit bilan.
+- **Ssenariy:** repo'ni ko'rgan har kim `{"isStaff":true,"staffRole":"SUPERADMIN"}` tokenini soxtalashtiradi.
+- Shuningdek: `jwt-access-expiration-minutes: 15` ishlatilmaydi, amalda `validity-hours` (1 soat).
+
+**P0-3 ✅ Ochiq parolli, MFA'siz SUPERADMIN seed qilingan**
+- `domain/.../db/migration/V11__seed_default_staff_user.sql:27-56` — `staff@` va `admin@kidstoon.uz`, parol izohda ochiq yozilgan, `mfa_secret = NULL`.
+- `StaffService.java:79` — `mfaSecret == null` bo'lsa TOTP o'tkazib yuboriladi.
+
+**P0-4 ✅ To'lov callbacklari soxtalashtiriladi**
+- `api/.../payment/config/PaymentProperties.java:19,27,33` — `payme_test_secret_key`, `click_test_secret_key`, `whsec_mock` default qiymatlari; validator tekshirmaydi.
+- **Ssenariy:** `Authorization: Basic Paycom:payme_test_secret_key` bilan `PerformTransaction` → bepul kreditlar.
+- Qo'shimcha: `SecurityConfig.java:73` — `/api/v1/payments/**` to'liq `permitAll` (faqat webhook yo'llari bo'lishi kerak).
+
+**P0-5 ✅ Har qanday staff o'zini SUPERADMIN qila oladi**
+- `StaffAuthController.java:68,75,82,92` — `hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')` → har bir staff mos keladi. SUPPORT staff yarata va rollarni o'zgartira oladi.
+- `StaffBillingController` — SUPPORT kreditlarni o'zgartira va refund qila oladi.
+
+**P0-6 ✅ Profil o'rnatilmasa prod dev secretlar bilan ishlaydi**
+- `app/src/main/resources/application.yml:5` — `active: ${SPRING_PROFILES_ACTIVE:local}` → dev JWT/AES kalitlari + validator yumshoq rejimda.
+
+**P0-7 ✅ Video konveyeri SCRIPT bosqichidan keyin to'xtaydi**
+- Barcha workerlar keyingi bosqichni `eventType = "STAGE_READY"` bilan yozadi (`ScriptStageWorker.java:156,167`, `MusicStageWorker.java:153`, `ImageStageWorker.java:175`, `ClipStageWorker.java:174`).
+- `scheduler/.../jobs/OutboxRelayJob.java:83-106` — `determineRoutingKey` faqat `StageExecutionEvent`/`DistributionTriggerEvent` ni taniydi → `"event.stage_ready"` → hech qanday navbat bog'lanmagan → broker **jimgina tashlaydi**, outbox qatori esa `SENT` deb belgilanadi.
+- `OutboxRelayJob.java:52-55` — payload `String` sifatida `Jackson2JsonMessageConverter`ga beriladi → ikki marta JSON-kodlanadi ⚠️.
+- `RenderStageWorker:281` `StageExecutionEvent` yuboradi, `DistributionWorker` esa `DistributionTriggerEvent` kutadi.
+- `PipelineEndToEndTest` hammasini mock qiladi va relay'ni sinamaydi.
+
+**P0-8 ✅ DistributionWorker ack qilmaydi; xato holatlari rollback bo'ladi → dublikat YouTube videolar**
+- `youtube/.../worker/DistributionWorker.java:44-46` — umumiy factory `MANUAL` ack (`RabbitMqTopologyConfig.java:63`), lekin listenerda `Channel` parametri yo'q, `basicAck` hech qachon chaqirilmaydi → prefetch to'lgach consumer to'xtaydi; restartda hammasi qayta yetkaziladi.
+- `:97-115` — catch bloklari FAILED/lastError'ni saqlaydi va `@Transactional` ichida qayta throw qiladi → saqlangan `youtubeVideoId` ham rollback.
+- **Ssenariy:** video yuklandi → thumbnail kvota xatosi → rollback → qayta yetkazish → **bolalar kanalida bir xil video ikki marta ommaviy**.
+
+**P0-9 ✅ Retry cheksiz — attempt hisoblagichi o'smaydi**
+- `ScriptStageWorker.java:142-149`, `RenderStageWorker.java:314-321` va boshqalar — `basicNack(tag, false, true)` aynan o'sha body'ni qaytaradi → `event.getAttempt()` doim 1 → `>= 3 → DLQ` hech qachon ishlamaydi.
+- **Ssenariy:** Gemini kaliti eskirdi → issiq qayta yetkazish tsikli; har aylanishda pullik provayder chaqiriladi va yangi `job_stage_run` qatori qo'shiladi.
+
+**P0-10 ✅ Prod'da jim Mock fallback — bolalar xavfsizligi QC chetlab o'tiladi**
+- `pipeline/.../provider/ResilientLlmProvider.java:75-79,101-107` (Image/Music/Video ham) — primary yiqilsa `mock*` provayderga o'tadi.
+- `providers/.../llm/MockLlmProvider.java:15` — profilsiz oddiy `@Service`.
+- `MockLlmProvider:37` — `evaluateImageQuality` → `passed=true, kidSafe=true`. **Vision QC xato bo'lsa, har qanday rasm "bolalar uchun xavfsiz" deb o'tadi.**
+
+**P0-11 ✅ Frontend soxta 2FA va soxta job holatini ko'rsatadi**
+- `user-ui/src/pages/creator/SettingsPage.tsx:66-96` — `/auth/mfa/setup` xato bo'lsa hardcode `JBSWY3DPEHPK3PXP` secret va soxta recovery kodlar; `/auth/mfa/enable` xatosi `.catch(()=>{})` bilan yutiladi va har ikki shoxda "muvaffaqiyat" o'rnatiladi.
+- `CreateWizardPage.tsx:97` — xatoda soxta `job-new-<ts>` ga o'tadi; `JobDetailPage.tsx:29-69` — job umuman fetch qilinmaydi, progress 35% ga qotirilgan. Jami ~10 ta shunday mock fallback.
+- Ikkala UI'da `EventSource` ham, polling ham yo'q.
+
+**P0-12 ✅ Hech bir deploy yo'li ishlamaydi**
+- `.github/workflows/deploy-production.yml:150-153` — "Build & Push" faqat `echo`; `:176` — `curl ... || echo "passed"` doim o'tadi; kubeconfig yo'q; CI muvaffaqiyati talab qilinmaydi; Helm `values.yaml:148-158` dagi `CHANGE_ME_...` secretlarni ishlatadi.
+- `user-ui/nginx.conf:36`, `admin-ui/nginx.conf:36` — `proxy_pass http://app:8080`, k8s servis nomi esa `kidstoon-app-service` → nginx startda yiqiladi; UI podlarida NetworkPolicy egress yo'q.
+- `deploy/k8s/` — user-ui/admin-ui uchun Deployment umuman yo'q (Service/Ingress mavjud bo'lmagan podlarni tanlaydi).
+- `ci.yml:83-97` — Dockerfile'lar `app/target/*.jar` va `dist/` ni COPY qiladi, lekin hech bir workflow ularni oldin yig'maydi.
+
+### P1 — Yuqori
+
+| # | Muammo | Joy |
+|---|---|---|
+| P1-1 ✅ | Job progress/SSE va `/actuator/**` autentifikatsiyasiz; `health show-details: always`, prometheus internetga ochiq | `SecurityConfig.java:76-78`, `application.yml:82-90` |
+| P1-2 | Account lockout va refresh-reuse detection ishlamaydi — `RuntimeException` throw qilinganda saqlangan hisoblagich rollback bo'ladi | `AuthService.java:127-136`, `RefreshTokenService.java:73-78` |
+| P1-3 | MFA tiketi access token sifatida qabul qilinadi (bir xil kalit, `typ` claim yo'q) — faqat parol bilan kirish | `AuthService.java:316`, `JwtAuthFilter` |
+| P1-4 | MFA: secret va recovery kodlarni klient tanlaydi; ochiq matnda saqlanadi; TOTP replay; urinishlar limiti yo'q | `AuthService.java:256-267`, `UserAccount.java:66-72` |
+| P1-5 | Staff impersonation: istalgan staff JWT + `X-Tenant-Id` header → tenant almashadi, audit yo'q, VIEWER cheklovi o'qilmaydi | `JwtAuthFilter.java:58-70` |
+| P1-6 | Staff audit log noto'g'ri odamga yoziladi — principal null, "jadvaldagi birinchi staff"ga fallback | `StaffBillingController.java:225-233` |
+| P1-7 | Refresh suspended/o'chirilgan/tenantdan chiqarilgan foydalanuvchiga 30 kungacha VIEWER kirish beradi | `AuthService.java:116,208-209` |
+| P1-8 | To'lov nomuvofiqliklari: Payme cancel kreditlarni qaytarib olmaydi; Click/Stripe CANCELLED buyurtmani tiriltiradi; Stripe'da timestamp tolerance yo'q | `PaymeMerchantService.java:256`, `ClickShopService.java:150`, `StripePaymentService.java:146` |
+| P1-9 | Pipeline workerlarda tenant konteksti o'rnatilmaydi → provayder xarajatlari tenantga bog'lanmaydi, per-tenant byudjet himoyasi o'chadi | `ResilientLlmProvider.java:51`, `ProviderCostTracker:36` |
+| P1-10 | Controllerlar JPA entity qaytaradi → `Membership.user` orqali `passwordHash`, `mfaSecret` sizishi mumkin | `TenantController.java:31,37,43` |
+| P1-11 | Parallel stage'lar state machine bilan to'qnashadi (MUSIC CHARACTERS'dan oldin tugasa → exception → cheksiz retry) | `JobStateMachine.java:59-69`, `MusicStageWorker.java:140` |
+| P1-12 ✅ | FFmpeg timeout hech qachon ishlamaydi — stdout EOF gacha o'qiladi, keyin `waitFor` | `render/.../ffmpeg/ProcessExecutor.java:31-38` |
+| P1-13 | Stage workerlar redelivery'da idempotent emas → pullik provayder qayta chaqiriladi, dublikat Asset; ack commit'dan oldin | `RenderStageWorker.java:91-99,304` |
+| P1-14 | Pipeline yiqilganda kredit qaytarilmaydi (email esa "qaytarildi" deydi) | `StuckJobWatchdog.java:92-95`, workerlar |
+| P1-15 | Har qanday vaqtinchalik xato (timeout/5xx) YouTube hisobini NEEDS_RECONNECT qiladi; `invalid_grant` farqlanmaydi | `GoogleOAuthService.java:218-222` |
+| P1-16 | YouTube hisobi upsert global `google_subject` bo'yicha → B tenant A ning tokenini ustidan yozadi | `GoogleOAuthService.java:144-152` |
+| P1-17 | Presigned URL tenant tekshiruvi `jobs/...` kalitlar uchun early-return qiladi | `TenantStorageKeyResolver.java:42-45` |
+| P1-18 | Provayder HTTP chaqiruvlarida timeout yo'q, `.block()` muddatsiz → listener thread va DB ulanishi abadiy band | `providers/.../config/WebClientConfig.java:12-19` |
+| P1-19 | Kling klip yuklab olish doim yiqiladi (256KB `maxInMemorySize`) → jimgina Ken Burns | `KlingVideoProvider.java:~84-88` |
+| P1-20 | yml'dagi listener sozlamalari e'tiborsiz (prefetch 250, concurrency 1) — factory configurer'siz yasalgan | `RabbitMqTopologyConfig.java:55-69` |
+| P1-21 ✅ | KEDA `q.render.jobs` ni kuzatadi, haqiqiy navbat `pipeline.render`; HPA va KEDA bir Deployment uchun kurashadi | `deploy/k8s/13-keda-scaledobject.yaml:22`, `12-hpa.yaml` |
+| P1-22 | Render worker: probe yo'q; `sh -c` exec'siz → SIGTERM Java'ga yetmaydi; RWX PVC `standard` class'da Pending | `Dockerfile.render-worker:80`, `k8s/11`, `03-pvc.yaml` |
+| P1-23 | nginx: location ichidagi `add_header` meros headerlarni o'chiradi → `index.html` X-Frame-Options'siz; CSP/HSTS yo'q; `client_max_body_size` 1m | `user-ui/nginx.conf:28-32`, `admin-ui/nginx.conf` |
+| P1-24 | Docker DNS keshlash: statik `proxy_pass` → `app` qayta yaratilganda 502 | `nginx.conf:36` |
+| P1-25 | Creator UI refresh tokeni localStorage'da; parallel 401'larda single-flight yo'q | `user-ui/src/api/client.ts:27-44,84-118` |
+| P1-26 | Admin: muddati o'tgan tokenni refresh qilib bo'lmaydi, lekin amaldagisini abadiy uzaytirish mumkin; Helm'da admin IP allowlist'siz ochiq | `admin-ui/src/api/client.ts:103`, `StaffAuthController.java:53-61`, `helm/values.yaml:110` |
+| P1-27 | Compose: Postgres/Rabbit/Redis/MinIO/Grafana `0.0.0.0` ga ochiq, default parollar, `--web.enable-lifecycle` | `deploy/docker-compose.yml` |
+| P1-28 | Security scan hech narsani bloklamaydi (`|| true`, Trivy `exit-code` yo'q, `@master`) | `.github/workflows/security-scan.yml:48,67,99` |
+| P1-29 | Alertmanager yo'q; alert qoidalari kodda mavjud bo'lmagan metrikalarga va `kidstoon\..*` navbat nomlariga tayanadi | `deploy/monitoring/prometheus/*` |
+
+---
+
+## 4. O'rta va Kichik Muammolar (P2 / P3)
+
+### P2
+- **Uzun DB tranzaksiyalari:** `@Transactional` 15 daqiqalik FFmpeg, S3 transfer va YouTube upload'ni o'raydi → Hikari (20) tugaydi. Tranzaksiyani faqat holat o'zgarishlariga qisqartirish.
+- **Xotira:** `S3StorageServiceImpl.java:46,61` va `ResumableUploader.java:96` butun faylni heap'ga yuklaydi (2GB cheklov). `RequestBody.fromFile` + TransferManager multipart.
+- **Resurs sizishi:** `S3StorageServiceImpl.java:130,177` `ResponseInputStream` yopilmaydi; `ResumableUploader.java:114,217` deprecated `exchange()`, 308 body'lari iste'mol qilinmaydi.
+- **Kvota:** `ResumableUploader.java:75` 1600 birlik band qiladi, xatoda qaytarmaydi → fantom kvota kunni tugatadi.
+- **Render:** sahna tartibi `ORDER BY`siz (`RenderStageWorker.java:116`); rasm yo'q bo'lsa sahna jimgina tashlanadi (`:128-142`).
+- **Scheduler:** `spring.task.scheduling.pool.size` o'rnatilmagan → 1 thread; TokenHealthJob OutboxRelayJob'ni bloklaydi. `ScheduledPublishJob.java:35` `lockAtMostFor=PT50S` YouTube chaqiruvlari uchun juda qisqa → ikki marta nashr xavfi.
+- **Token vault:** `TokenVaultService.java:47` hardcode default kalit; bo'sh kalit → har bootda tasodifiy kalit; noma'lum `keyId` primary'ga jimgina fallback; AAD yo'q.
+- **Rate limiting:** `RateLimitingFilter` JWT filtridan oldin ishlaydi (faqat IP bo'yicha); `X-Forwarded-For` soxtalashtiriladi; map'lar cheksiz o'sadi; `/auth/signup`, `/auth/mfa/verify`, `/staff/auth/*` qamrab olinmagan. Redis ulanmagan → per-pod.
+- **Migratsiyalar:** immutability triggerlari tenant/job o'chirishni bloklaydi (`ON DELETE SET NULL` = UPDATE → trigger raise; V5:131, V9:31) → GDPR purge yiqiladi. Audit hash zanjiri saqlanmaydigan `Instant.now()` ni o'z ichiga oladi → tekshirib bo'lmaydi.
+- **GlobalExceptionHandler:** `HttpMessageNotReadable`, `MethodArgumentTypeMismatch`, `ObjectOptimisticLockingFailure`, `DataIntegrityViolation`, `NoResourceFound` → 500; `AuthenticationEntryPoint` yo'q (401 o'rniga 403); signup email enumeration.
+- **API key scope'lari** hech qayerda tekshirilmaydi; Telegram webhook `X-Telegram-Bot-Api-Secret-Token`siz.
+- **SSE tiketlari** xotirada → bir nechta instansiyada ishlamaydi. `ROLE_ADMIN` hech qachon berilmaydi → Admin controllerlariga yetib bo'lmaydi.
+- **Bitta a'zoning erasure so'rovi butun tenantni suspend qiladi** (`ComplianceController.java:209-230`).
+- **DevOps:** logback ikki profil mos kelganda har bir qator ikki marta yoziladi; MDC'da `actorEmail` (PII); compose'da resource limit yo'q; migration job app Flyway bilan poyga qiladi va mavjud bo'lmagan ConfigMap'ga havola qiladi; app'da startupProbe yo'q; `configuration-snippet` annotatsiyasi yangi ingress-nginx'da o'chirilgan.
+- **Frontend:** Error Boundary yo'q; frontend testlari yo'q; `npm ci || npm install` lockfile'ni bekor qiladi; ko'p matnlar i18n'dan tashqarida.
+- **MinIO healthcheck** `curl` ishlatadi, yangi imijlarda curl yo'q ⚠️ → butun compose stack ishga tushmasligi mumkin.
+
+### P3
+- Argon2 `defaultsForSpringSecurity_v5_8` (m=16MiB) — OWASP bo'yicha m≥19MiB tavsiya.
+- Gemini API kaliti query parametrida (`GeminiLlmProvider.java:172`); refresh token revoke URL'ida → loglarga tushadi.
+- ASS subtitrlarda `{`, `}`, `\` escape qilinmaydi (`SubtitleGenerator.java:386-394`).
+- `QuotaManager` birinchi-insert poygasi; `QuotaResetJob` `10_000` ni hardcode qiladi.
+- Presigned URL keshi cheksiz `ConcurrentHashMap`; S3 `deletePrefix` 1000 obyektdan keyin paginatsiya qilmaydi.
+- `Dockerfile.mc` checksum'siz `mc` yuklaydi; imijlar va Actions SHA bo'yicha emas, tag bo'yicha pin qilingan; render imiji JRE o'rniga JDK.
+- `.env.example` prod'ga ko'chirib qo'yish mumkin bo'lgan qiymatlar bilan; `listen [::]:80` IPv6 o'chirilgan hostlarda yiqiladi.
+
+---
+
+## 5. Amaliy Kod Yechimlari
+
+### 5.1 Tenant-scoped repository + ArchUnit qoidasi (P0-1)
+
+```java
+// domain/.../repository/VideoJobRepository.java
+Optional<VideoJob> findByIdAndTenantId(UUID id, UUID tenantId);
+
+// common/.../tenant/TenantContextHolder.java
+public static UUID requireTenantId() {
+    UUID id = getTenantId();
+    if (id == null) throw new KidsToonException(ErrorCode.ACCESS_DENIED, "No tenant context");
+    return id;
+}
+
+// api/.../controller/JobController.java
+- VideoJob job = videoJobRepository.findById(id)
++ VideoJob job = videoJobRepository.findByIdAndTenantId(id, TenantContextHolder.requireTenantId())
+          .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found"));
+```
+
+Va regressiyaga qarshi ArchUnit qoidasi:
+```java
+@ArchTest
+static final ArchRule no_unscoped_lookups_in_controllers =
+    noClasses().that().resideInAPackage("..api.controller..")
+        .should().callMethodWhere(target(name("findById").or(name("findAll")))
+            .and(target(owner(assignableTo(JpaRepository.class)))))
+        .because("tenant-scoped lookups are mandatory (IDOR)");
+```
+Uzoq muddatda: Hibernate 6 `@TenantId` yoki har so'rovda yoqiladigan `@Filter` + `SET LOCAL app.current_tenant_id` va `FORCE ROW LEVEL SECURITY` (defense-in-depth).
+
+### 5.2 Yagona JWT secret, defaultsiz (P0-2, P0-6)
+
+```java
+// api/.../security/JwtProperties.java
+@Validated
+@ConfigurationProperties("kidstoon.security")
+public record JwtProperties(
+    @NotBlank @Size(min = 32) String jwtSecret,
+    @NotNull Duration jwtAccessTtl,      // 15m
+    @NotNull Duration jwtRefreshTtl) {}
+
+// JwtTokenProvider / AuthService / StaffService — @Value o'rniga JwtProperties inject qilinadi
+```
+```yaml
+# application.yml
+spring:
+  profiles:
+-   active: ${SPRING_PROFILES_ACTIVE:local}
++   active: ${SPRING_PROFILES_ACTIVE}     # o'rnatilmasa — start yiqiladi
+```
+Access/MFA tokenlarini ajratish: `claim("typ","access")` va `JwtAuthFilter` da `!"access".equals(typ)` → reject.
+
+### 5.3 Staff RBAC (P0-5)
+
+```java
+- @PreAuthorize("hasRole('STAFF_SUPERADMIN') or hasRole('STAFF')")
++ @PreAuthorize("hasRole('STAFF_SUPERADMIN')")
+```
+`StaffBillingController` kredit/refund metodlariga ham xuddi shunday. V11 seed'ni o'chirish o'rniga yangi `V12__disable_seed_staff.sql` (migratsiyani tahrirlash checksum'ni buzadi):
+```sql
+UPDATE staff_user SET status = 'DISABLED'
+ WHERE email IN ('staff@kidstoon.uz','admin@kidstoon.uz');
+```
+`StaffService.java:79`: `mfaSecret == null` → "MFA ro'yxatdan o'tish majburiy" holati, o'tkazib yuborish emas.
+
+### 5.4 To'lov secretlari (P0-4)
+
+```java
+// PaymentProperties.java — barcha default qiymatlarni olib tashlash
+- private String secretKey = "payme_test_secret_key";
++ @NotBlank private String secretKey;
+```
+`SecurityConfig`: `/api/v1/payments/**` o'rniga faqat aniq webhook yo'llari (`/api/v1/payments/payme/callback`, `/click/*`, `/stripe/webhook`). Payme Basic auth: `MessageDigest.isEqual` va login (`Paycom`) tekshiruvi.
+
+### 5.5 Outbox relay — to'g'ri routing va xom bayt (P0-7)
+
+```java
+// workerlar: eventType'ni aniq yozish
+- outboxService.enqueue("VideoJob", job.getId().toString(), "STAGE_READY", payload);
++ outboxService.enqueue("VideoJob", job.getId().toString(), "StageExecutionEvent", payload);
+
+// OutboxRelayJob — String'ni qayta JSON-kodlamaslik
+MessageProperties props = new MessageProperties();
+props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+props.setHeader("__TypeId__", typeIdFor(message.getEventType()));
+if (priority > 0) props.setPriority(priority);
+RabbitMQTraceContextAccessor.injectTraceContext(props.getHeaders(), message.getAggregateId());
+rabbitTemplate.send(PIPELINE_EXCHANGE, routingKey,
+        new Message(message.getPayload().getBytes(StandardCharsets.UTF_8), props));
+
+// determineRoutingKey: noma'lum stage → exception (jim "stage.x" emas)
+default -> throw new IllegalStateException("Unknown stage: " + stage);
+```
+```yaml
+spring.rabbitmq:
+  publisher-confirm-type: correlated
+  publisher-returns: true
+  template.mandatory: true
+```
+
+### 5.6 Haqiqiy retry/backoff (P0-9)
+
+```java
+// nack(requeue=true) o'rniga: ack + attempt+1 bilan kechiktirilgan qayta nashr
+} catch (Exception e) {
+    if (event.getAttempt() >= MAX_ATTEMPTS || isNonRetryable(e)) {
+        jobFailureService.failAndRefund(job.getId(), e);   // P1-14: yagona yo'l
+        channel.basicReject(tag, false);                    // → DLQ
+    } else {
+        outboxService.enqueue("VideoJob", jobId, "StageRetryEvent",
+            event.withAttempt(event.getAttempt() + 1));     // TTL retry queue → dead-letter qaytadi
+        channel.basicAck(tag, false);
+    }
+}
+```
+Topologiya: `pipeline.<stage>.retry` navbati, `x-message-ttl` = 30s·2^attempt (yoki per-message expiration), `x-dead-letter-exchange` = asosiy exchange.
+
+### 5.7 DistributionWorker — ack va dublikatga qarshi (P0-8)
+
+```java
+@RabbitListener(queues = "pipeline.distribution")
+public void handle(DistributionTriggerEvent event, Channel ch,
+                   @Header(AmqpHeaders.DELIVERY_TAG) long tag) throws IOException {
+    try {
+        DistributionTarget t = tx.execute(s -> loadAndMarkUploading(event)); // qisqa tx
+        if (t.getYoutubeVideoId() == null) {
+            String videoId = uploader.upload(t);                   // tx tashqarisida
+            tx.executeWithoutResult(s -> saveVideoId(t.getId(), videoId)); // darhol, REQUIRES_NEW
+        }
+        postUploadProcessor.process(t.getId());  // xatosi videoId'ni rollback qilmaydi
+        ch.basicAck(tag, false);
+    } catch (Exception e) {
+        tx.executeWithoutResult(s -> markFailed(event.getTargetId(), e)); // o'z tranzaksiyasida
+        ch.basicReject(tag, false);
+    }
+}
+```
+
+### 5.8 Mock provayderlarni profilga bog'lash; QC'da fallback yo'q (P0-10)
+
+```java
+@Service("mockLlmProvider")
++ @Profile({"local", "test"})
+public class MockLlmProvider implements LlmProvider { ... }
+
+// ResilientLlmProvider.evaluateImageQuality
+} catch (Exception e) {
+-   return fallback.evaluateImageQuality(request);
++   throw new ProviderException("Image QC unavailable — failing closed", e); // xavfsizlik tekshiruvi yopiq holatda yiqiladi
+}
+```
+
+### 5.9 FFmpeg timeout (P1-12)
+
+```java
+Path log = Files.createTempFile(workDir, "ffmpeg", ".log");
+ProcessBuilder pb = new ProcessBuilder(cmd)
+        .redirectErrorStream(true)
+        .redirectOutput(log.toFile());          // pipe deadlock yo'q
+Process p = pb.start();
+if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+    p.descendants().forEach(ProcessHandle::destroyForcibly);
+    p.destroyForcibly();
+    throw new RenderTimeoutException(tail(log, 50));
+}
+// cmd'ga: "-nostats", "-loglevel", "error"
+```
+
+### 5.10 Provayder HTTP timeoutlari (P1-18, P1-19)
+
+```java
+@Bean
+WebClient.Builder providerWebClientBuilder() {
+    HttpClient http = HttpClient.create()
+        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5_000)
+        .responseTimeout(Duration.ofSeconds(60));
+    return WebClient.builder()
+        .clientConnector(new ReactorClientHttpConnector(http))
+        .codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024));
+}
+// KlingVideoProvider: WebClient.create() o'rniga shu builder; katta MP4 uchun DataBufferUtils.write(..., file)
+```
+
+### 5.11 RabbitMQ listener factory (P1-20)
+
+```java
+@Bean
+SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+        SimpleRabbitListenerContainerFactoryConfigurer configurer, ConnectionFactory cf) {
+    var f = new SimpleRabbitListenerContainerFactory();
+    configurer.configure(f, cf);               // yml'dagi prefetch/concurrency qo'llanadi
+    f.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+    return f;
+}
+// og'ir stage'lar uchun alohida factory: prefetch=1
+```
+
+### 5.12 Frontend — soxta muvaffaqiyatni olib tashlash (P0-11)
+
+```tsx
+// user-ui/src/pages/creator/SettingsPage.tsx
+const handleStartMfaSetup = async () => {
+  setMfaError(null);
+  try {
+    const res = await apiClient<MfaSetupResponse>('/auth/mfa/setup', { method: 'POST' });
+    setMfaSecret(res.secret); setMfaQrUri(res.qrCodeUri);
+  } catch (e) {
+    setMfaError(t('settings.mfa.setupFailed'));
+  }
+};
+
+const handleEnableMfa = async (e: React.FormEvent) => {
+  e.preventDefault();
+  try {
+    await apiClient('/auth/mfa/enable', {
+      method: 'POST',
+      body: JSON.stringify({ code: mfaVerifyCode }), // secret server tomonda saqlanadi (P1-4)
+    });
+    setMfaEnabledSuccess(true);
+  } catch {
+    setMfaError(t('settings.mfa.invalidCode'));   // muvaffaqiyat FAQAT 2xx'da
+  }
+};
+```
+
+### 5.13 Nginx — dinamik DNS, headerlar, SSE (P0-12, P1-23, P1-24)
+
+```nginx
+# security-headers.conf (har bir location'da include qilinadi)
+add_header X-Frame-Options "DENY" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'" always;
+
+# default.conf.template  (envsubst: API_UPSTREAM, DNS_RESOLVER)
+resolver ${DNS_RESOLVER} valid=10s ipv6=off;    # Docker: 127.0.0.11, k8s: kube-dns IP
+client_max_body_size 512m;
+
+server {
+  listen 8080;                                   # non-root uchun
+  location /api/v1/jobs/ {
+    set $api http://${API_UPSTREAM};
+    proxy_pass $api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;                         # SSE
+    proxy_read_timeout 1h;
+  }
+  location /api/ {
+    set $api http://${API_UPSTREAM};
+    proxy_pass $api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";              # upstream keepalive saqlanadi
+    proxy_read_timeout 60s;
+  }
+  location / {
+    include /etc/nginx/security-headers.conf;
+    try_files $uri /index.html;
+  }
+}
+```
+
+### 5.14 Actuator va secretlar (P1-1)
+
+```yaml
+management:
+  server.port: 8081                    # ingress'ga chiqarilmaydi
+  endpoint.health.show-details: when-authorized
+  endpoints.web.exposure.include: health,prometheus
+```
+`SecurityConfig`: `/actuator/**` → faqat `/actuator/health/liveness`, `/actuator/health/readiness`. `/api/v1/jobs/*/progress|events` → `permitAll` olib tashlanadi, SSE tiket (bir martalik, tenant-tekshirilgan) talab qilinadi.
+
+---
+
+## 6. Keyingi Qadamlar Rejasi (Roadmap) — Prod'dan oldin majburiy 5 ta vazifa
+
+| # | Vazifa | Yopadi | Tugash mezoni |
+|---|---|---|---|
+| **1** | **Secretlar va autentifikatsiyani mustahkamlash** — yagona `JwtProperties` (defaultsiz), default profilni olib tashlash, to'lov secretlari defaultsiz, V11 seed'ni o'chirish (V12), staff RBAC'ni `STAFF_SUPERADMIN` ga cheklash, MFA tiketi `typ` claim, lockout `noRollbackFor`. `StartupSecretsValidator` haqiqatda ishlatiladigan property'larni tekshirsin. | P0-2..6, P1-2..7 | Repo'dagi hech bir qiymat bilan token yoki to'lov soxtalashtirib bo'lmaydi; startup secret yo'q bo'lsa yiqiladi. |
+| **2** | **Tenant izolatsiyasi** — barcha controllerlarda `findByIdAndTenantId`, entity o'rniga DTO, SSE/progress autentifikatsiyasi, storage kalitlari `tenants/{id}/...`, YouTube hisobi `(tenant, google_subject)`, workerlarda tenant konteksti (`try/finally clear()`). ArchUnit qoidasi + MockMvc IDOR testlari (A tenant tokeni bilan B resursi → 404). | P0-1, P1-9,10,16,17 | Har bir tenant entity endpointi uchun avtomatik cross-tenant test qizil→yashil. |
+| **3** | **Konveyerni ishchi holatga keltirish** — outbox routing + xom bayt + publisher confirms; TTL-retry navbatlari bilan haqiqiy backoff; idempotent workerlar (inputHash + unique constraint); DistributionWorker ack + videoId'ni darhol saqlash; mock'larni profilga bog'lash, QC fail-closed; yagona `failAndRefund`; parallel stage join; qisqa tranzaksiyalar; HTTP timeoutlar; FFmpeg timeout. | P0-7..10, P1-11..14,18..20 | Testcontainers (Postgres+RabbitMQ+MinIO) E2E testi: job SCRIPT→PUBLISHED; provayder xatosida DLQ + refund; redelivery dublikat yaratmaydi. |
+| **4** | **Frontendni haqiqiy API'ga ulash** — barcha mock fallbacklarni olib tashlash, JobDetail'ni fetch + SSE (`EventSource` reconnect/cleanup) bilan, Error Boundary, refresh token httpOnly cookie'ga + single-flight refresh, admin sessiyasi uchun absolute lifetime. | P0-11, P1-25,26 | Backend o'chirilganda UI xato ko'rsatadi, hech qachon "muvaffaqiyat" emas; Playwright smoke testi. |
+| **5** | **Deploy va kuzatuvni ishchi qilish** — multi-stage Dockerfile'lar, CI'da haqiqiy build+push, prod deploy CI'ga gate qilingan, cluster auth, ESO orqali secretlar, `|| echo` larni olib tashlash; nginx dinamik resolver + headerlar; k8s UI Deployment'lari + egress; KEDA navbat nomi, HPA'ni olib tashlash; render probe + `exec java`; actuator alohida portda; Alertmanager + mavjud metrikalarga mos alertlar; security scan bloklovchi. | P0-12, P1-1,21..24,27..29 | Toza klasterga `helm install` → barcha podlar Ready, smoke test haqiqiy `curl -f` bilan o'tadi, sinov alerti Slack/Telegram'ga yetib boradi. |
+
+**Tavsiya etilgan tartib:** 1 → 2 (xavfsizlik, ~1–2 hafta) parallel 5 ning CI qismi bilan; keyin 3 (eng katta hajm, ~2–3 hafta); 4 va 5 ning qolgan qismi oxirida. 1 va 2 tugamaguncha tizimni hech qanday tashqi foydalanuvchiga ochmaslik kerak.

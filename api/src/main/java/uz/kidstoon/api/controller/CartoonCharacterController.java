@@ -1,0 +1,143 @@
+package uz.kidstoon.api.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import uz.kidstoon.api.dto.AdministrationAndContentDtos.CharacterResponse;
+import uz.kidstoon.api.dto.AdministrationAndContentDtos.CreateCharacterRequest;
+import uz.kidstoon.common.error.ErrorCode;
+import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.domain.entity.Asset;
+import uz.kidstoon.domain.entity.CartoonCharacter;
+import uz.kidstoon.domain.entity.Series;
+import uz.kidstoon.domain.repository.AssetRepository;
+import uz.kidstoon.domain.repository.CartoonCharacterRepository;
+import uz.kidstoon.domain.repository.SeriesRepository;
+import uz.kidstoon.storage.service.StorageService;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+@Tag(name = "Cartoon Characters", description = "Management of recurring series characters and visual reference model sheets")
+@RestController
+@RequestMapping("/api/v1/characters")
+@Profile("!render")
+@RequiredArgsConstructor
+public class CartoonCharacterController {
+
+    private final CartoonCharacterRepository characterRepository;
+    private final SeriesRepository seriesRepository;
+    private final AssetRepository assetRepository;
+    private final StorageService storageService;
+
+    @Operation(summary = "Get all cartoon characters, optionally filtered by series")
+    @GetMapping
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<CharacterResponse>> listCharacters(@RequestParam(required = false) UUID seriesId) {
+        List<CartoonCharacter> characters = (seriesId != null)
+                ? characterRepository.findBySeriesId(seriesId)
+                : characterRepository.findAll();
+
+        List<CharacterResponse> responses = characters.stream().map(this::toResponse).toList();
+        return ResponseEntity.ok(responses);
+    }
+
+    @Operation(summary = "Get character by ID")
+    @GetMapping("/{id}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<CharacterResponse> getCharacterById(@PathVariable UUID id) {
+        CartoonCharacter character = characterRepository.findById(id)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id));
+        return ResponseEntity.ok(toResponse(character));
+    }
+
+    @Operation(summary = "Create a new cartoon character for a series")
+    @PostMapping
+    @Transactional
+    public ResponseEntity<CharacterResponse> createCharacter(@Valid @RequestBody CreateCharacterRequest request) {
+        Series series = seriesRepository.findById(request.getSeriesId())
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + request.getSeriesId()));
+
+        Asset referenceAsset = null;
+        if (request.getReferenceAssetId() != null) {
+            referenceAsset = assetRepository.findById(request.getReferenceAssetId()).orElse(null);
+        }
+
+        CartoonCharacter character = CartoonCharacter.builder()
+                .series(series)
+                .name(request.getName())
+                .visualDescriptionEn(request.getVisualDescriptionEn())
+                .referenceAsset(referenceAsset)
+                .seed(request.getSeed() != null ? request.getSeed() : 42L)
+                .build();
+
+        CartoonCharacter saved = characterRepository.save(character);
+        return ResponseEntity.ok(toResponse(saved));
+    }
+
+    @Operation(summary = "Update an existing cartoon character")
+    @PutMapping("/{id}")
+    @Transactional
+    public ResponseEntity<CharacterResponse> updateCharacter(@PathVariable UUID id, @Valid @RequestBody CreateCharacterRequest request) {
+        CartoonCharacter character = characterRepository.findById(id)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id));
+
+        if (!character.getSeries().getId().equals(request.getSeriesId())) {
+            Series newSeries = seriesRepository.findById(request.getSeriesId())
+                    .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Series not found: " + request.getSeriesId()));
+            character.setSeries(newSeries);
+        }
+
+        character.setName(request.getName());
+        character.setVisualDescriptionEn(request.getVisualDescriptionEn());
+        if (request.getSeed() != null) {
+            character.setSeed(request.getSeed());
+        }
+        if (request.getReferenceAssetId() != null) {
+            Asset referenceAsset = assetRepository.findById(request.getReferenceAssetId()).orElse(null);
+            character.setReferenceAsset(referenceAsset);
+        }
+
+        CartoonCharacter updated = characterRepository.save(character);
+        return ResponseEntity.ok(toResponse(updated));
+    }
+
+    @Operation(summary = "Delete a cartoon character")
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> deleteCharacter(@PathVariable UUID id) {
+        if (!characterRepository.existsById(id)) {
+            throw new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Character not found: " + id);
+        }
+        characterRepository.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private CharacterResponse toResponse(CartoonCharacter character) {
+        String assetUrl = null;
+        if (character.getReferenceAsset() != null) {
+            try {
+                assetUrl = storageService.generatePresignedUrl(character.getReferenceAsset().getS3Key(), Duration.ofHours(2));
+            } catch (Exception ignored) {
+            }
+        }
+
+        return CharacterResponse.builder()
+                .id(character.getId())
+                .seriesId(character.getSeries() != null ? character.getSeries().getId() : null)
+                .seriesTitle(character.getSeries() != null ? character.getSeries().getName() : null)
+                .name(character.getName())
+                .visualDescriptionEn(character.getVisualDescriptionEn())
+                .referenceAssetId(character.getReferenceAsset() != null ? character.getReferenceAsset().getId() : null)
+                .referenceAssetUrl(assetUrl)
+                .seed(character.getSeed())
+                .createdAt(character.getCreatedAt())
+                .build();
+    }
+}

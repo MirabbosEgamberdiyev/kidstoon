@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kidstoon-app-service
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: core-api
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: core-api
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kidstoon-user-ui-service
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: user-ui
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: user-ui
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kidstoon-admin-ui-service
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: admin-ui
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: admin-ui

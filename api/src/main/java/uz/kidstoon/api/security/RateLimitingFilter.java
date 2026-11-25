@@ -1,0 +1,118 @@
+package uz.kidstoon.api.security;
+
+import io.github.bucket4j.ConsumptionProbe;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+import uz.kidstoon.common.tenant.TenantContext;
+import uz.kidstoon.common.tenant.TenantContextHolder;
+
+import java.io.IOException;
+import java.util.UUID;
+
+/**
+ * Filter enforcing multi-class rate limiting using Bucket4j before endpoint execution.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class RateLimitingFilter extends OncePerRequestFilter {
+
+    private final RateLimiterService rateLimiterService;
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
+
+        String path = request.getRequestURI();
+
+        // 1. Skip rate limiting for static / docs / metrics
+        if (path.startsWith("/actuator") || path.startsWith("/swagger-ui") || path.startsWith("/v3/api-docs")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        String clientIp = resolveClientIp(request);
+        ConsumptionProbe probe;
+
+        // 2. Auth Endpoints: Rate limit per IP address
+        if (path.contains("/auth/login") || path.contains("/auth/register") || path.contains("/auth/forgot-password")) {
+            probe = rateLimiterService.probeAuthLimit(clientIp);
+            if (!probe.isConsumed()) {
+                handleRateLimitExceeded(response, probe, "Too many login/registration attempts. Please wait.");
+                return;
+            }
+        }
+        // 3. Job Creation: Rate limit per Tenant
+        else if (path.equals("/api/v1/jobs") && "POST".equalsIgnoreCase(request.getMethod())) {
+            String tenantKey = TenantContextHolder.getContext()
+                    .map(TenantContext::getTenantId)
+                    .map(UUID::toString)
+                    .orElse(clientIp);
+
+            probe = rateLimiterService.probeTenantJobLimit(tenantKey);
+            if (!probe.isConsumed()) {
+                handleRateLimitExceeded(response, probe, "Tenant job submission quota burst limit reached. Please wait.");
+                return;
+            }
+        }
+        // 4. Standard API: Rate limit per User or IP
+        else if (path.startsWith("/api/")) {
+            String userKey = TenantContextHolder.getContext()
+                    .map(TenantContext::getUserId)
+                    .map(UUID::toString)
+                    .orElse(clientIp);
+
+            probe = rateLimiterService.probeUserLimit(userKey);
+            if (!probe.isConsumed()) {
+                handleRateLimitExceeded(response, probe, "API rate limit exceeded. Please back off.");
+                return;
+            }
+        } else {
+            probe = null;
+        }
+
+        if (probe != null && probe.isConsumed()) {
+            response.setHeader("X-RateLimit-Remaining", String.valueOf(probe.getRemainingTokens()));
+        }
+
+        filterChain.doFilter(request, response);
+    }
+
+    private void handleRateLimitExceeded(HttpServletResponse response, ConsumptionProbe probe, String message) throws IOException {
+        long waitForRefillSeconds = Math.max(1, probe.getNanosToWaitForRefill() / 1_000_000_000);
+
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setHeader("Retry-After", String.valueOf(waitForRefillSeconds));
+        response.setHeader("X-RateLimit-Remaining", "0");
+
+        String jsonError = String.format(
+                "{\"code\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"%s\",\"retryAfterSeconds\":%d}",
+                message, waitForRefillSeconds
+        );
+        response.getWriter().write(jsonError);
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String xForwardedFor = request.getHeader("X-Forwarded-For");
+        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+            return xForwardedFor.split(",")[0].trim();
+        }
+        String xRealIp = request.getHeader("X-Real-IP");
+        if (xRealIp != null && !xRealIp.isBlank()) {
+            return xRealIp.trim();
+        }
+        return request.getRemoteAddr();
+    }
+}

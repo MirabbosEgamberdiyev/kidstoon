@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-user-ui
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: user-ui
+spec:
+  replicas: {{ .Values.userUi.replicaCount | default 2 }}
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: user-ui
+  template:
+    metadata:
+      labels:
+        {{- include "kidstoon-studio.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: user-ui
+    spec:
+      containers:
+        - name: user-ui
+          image: "{{ .Values.userUi.image.repository }}:{{ .Values.userUi.image.tag }}"
+          imagePullPolicy: {{ .Values.userUi.image.pullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.userUi.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10

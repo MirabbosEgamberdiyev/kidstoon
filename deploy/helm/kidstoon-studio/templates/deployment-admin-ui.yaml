@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-admin-ui
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: admin-ui
+spec:
+  replicas: {{ .Values.adminUi.replicaCount | default 2 }}
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: admin-ui
+  template:
+    metadata:
+      labels:
+        {{- include "kidstoon-studio.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: admin-ui
+    spec:
+      containers:
+        - name: admin-ui
+          image: "{{ .Values.adminUi.image.repository }}:{{ .Values.adminUi.image.tag }}"
+          imagePullPolicy: {{ .Values.adminUi.image.pullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.adminUi.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10

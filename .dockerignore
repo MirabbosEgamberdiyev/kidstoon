@@ -1,0 +1,15 @@
+# ==============================================================================
+# KidsToon Studio — Docker Ignore
+# ==============================================================================
+
+**/.git
+**/.gitignore
+**/.gitattributes
+**/node_modules
+**/.env*
+**/*.log
+**/.idea
+**/.vscode
+**/README.md
+**/docs
+**/test-reports

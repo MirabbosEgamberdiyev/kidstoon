@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-app
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core-api
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    {{- include "kidstoon-studio.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: core-api

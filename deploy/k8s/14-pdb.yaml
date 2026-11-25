@@ -1,0 +1,47 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kidstoon-app-pdb
+  namespace: kidstoon
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidstoon-studio
+      app.kubernetes.io/component: core-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kidstoon-user-ui-pdb
+  namespace: kidstoon
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidstoon-studio
+      app.kubernetes.io/component: user-ui
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kidstoon-admin-ui-pdb
+  namespace: kidstoon
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidstoon-studio
+      app.kubernetes.io/component: admin-ui
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kidstoon-render-worker-pdb
+  namespace: kidstoon
+spec:
+  maxUnavailable: "25%"
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidstoon-studio
+      app.kubernetes.io/component: render-worker

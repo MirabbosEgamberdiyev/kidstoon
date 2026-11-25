@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-render-scratch-pvc
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: {{ .Values.renderWorker.scratchStorage.size }}
+  storageClassName: {{ .Values.renderWorker.scratchStorage.storageClass }}

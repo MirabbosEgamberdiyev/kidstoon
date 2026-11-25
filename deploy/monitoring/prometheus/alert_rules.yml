@@ -1,0 +1,156 @@
+groups:
+  - name: kidstoon_pipeline_alerts
+    rules:
+      # 1. Dead-Letter Queue Alert: DLQ > 0
+      - alert: KidsToonDLQNotEmpty
+        expr: rabbitmq_queue_messages{queue=~".*\\.dlq"} > 0 or kidstoon_stage_dlq_total > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "KidsToon Dead-Letter Queue contains failed pipeline messages"
+          description: "Queue {{ $labels.queue }} has {{ $value }} unhandled failed messages. Investigation required in Admin UI / Jobs console."
+
+      # 2. YouTube API Daily Quota Exceeded 80%
+      - alert: KidsToonYouTubeQuotaExceeded80Percent
+        expr: kidstoon_youtube_quota_units_used_ratio > 0.80
+        for: 2m
+        labels:
+          severity: warning
+          team: content
+        annotations:
+          summary: "Daily YouTube API quota usage exceeds 80%"
+          description: "YouTube Data API quota consumption is currently at {{ $value | humanizePercentage }} of the daily ceiling. Non-critical distribution jobs may be throttled."
+
+      # 3. YouTube Token Requires Reconnection
+      - alert: KidsToonYouTubeTokenNeedsReconnect
+        expr: kidstoon_youtube_token_status{status="NEEDS_RECONNECT"} > 0
+        for: 2m
+        labels:
+          severity: critical
+          team: operations
+        annotations:
+          summary: "YouTube Account OAuth token invalid or revoked"
+          description: "{{ $value }} connected YouTube channel account(s) have token status NEEDS_RECONNECT. Channel operator must re-authenticate in the Admin Console."
+
+      # 4. Pipeline Job Stuck in Stage
+      - alert: KidsToonJobStuckInStage
+        expr: (time() - kidstoon_job_stage_heartbeat_timestamp{status="RUNNING"}) > 900
+        for: 3m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Video generation job stuck in active stage"
+          description: "Job {{ $labels.jobId }} has been executing stage {{ $labels.stage }} for more than 15 minutes without progress."
+
+      # 5. AI Spend Budget Exceeded 80%
+      - alert: KidsToonDailyBudgetExceeded80Percent
+        expr: kidstoon_daily_spend_usd_ratio > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          team: finance
+        annotations:
+          summary: "Daily AI generation spend exceeds 80% of configured cap"
+          description: "AI model generation expenditure has reached {{ $value | humanizePercentage }} of the daily budget limit ($50 USD)."
+
+      # 6. Render Engine High Failure Rate
+      - alert: KidsToonRenderHighFailureRate
+        expr: (rate(kidstoon_stage_duration_seconds_count{stage="RENDER", status="FAILED"}[5m]) / (rate(kidstoon_stage_duration_seconds_count{stage="RENDER"}[5m]) + 0.001)) > 0.10
+        for: 5m
+        labels:
+          severity: high
+          team: platform
+        annotations:
+          summary: "FFmpeg/Playwright render stage failure rate exceeds 10%"
+          description: "Render worker is failing more than 10% of composition tasks over the last 5 minutes. Check GPU/CPU load and disk space."
+
+      # 7. RabbitMQ High Queue Depth
+      - alert: KidsToonRabbitMQHighQueueDepth
+        expr: rabbitmq_queue_messages_ready{queue=~"kidstoon\\..*"} > 50
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "RabbitMQ pipeline queue backpressure"
+          description: "Queue {{ $labels.queue }} has {{ $value }} unconsumed messages waiting for available workers."
+
+      # 8. Service Health Check
+      - alert: KidsToonServiceDown
+        expr: up{job="kidstoon-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "KidsToon Studio API instance is unreachable"
+          description: "Prometheus cannot scrape {{ $labels.instance }} health metrics."
+
+      # 9. API HTTP 5xx Error Rate > 1%
+      - alert: KidsToonApiHighErrorRate
+        expr: (sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m]) + 0.001)) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "API 5xx error rate exceeds 1% SLO threshold"
+          description: "HTTP 5xx responses represent {{ $value | humanizePercentage }} of traffic over the last 5 minutes."
+
+      # 10. API p95 Latency > 300ms
+      - alert: KidsToonApiHighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[5m])) by (le)) > 0.300
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "API p95 read latency exceeds 300ms SLO"
+          description: "95th percentile latency is {{ $value | humanizeDuration }} (target < 300ms)."
+
+      # 11. External AI Provider Failure Spike
+      - alert: KidsToonProviderFailureSpike
+        expr: rate(kidstoon_provider_failures_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Spike in AI provider errors (Gemini, Claude, Suno, ElevenLabs)"
+          description: "AI generation provider {{ $labels.provider }} error rate is {{ $value }} failures/sec."
+
+      # 12. Payment Webhook Failures (Payme, Click, Stripe)
+      - alert: KidsToonPaymentWebhookFailure
+        expr: rate(kidstoon_payment_webhook_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: finance
+        annotations:
+          summary: "Payment provider webhook rejection or bad signature"
+          description: "Payment webhook errors detected for {{ $labels.provider }}. Risk of un-credited payments."
+
+      # 13. SSL / TLS Certificate Expiry < 15 Days
+      - alert: KidsToonTlsCertificateExpirySoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) < (86400 * 15)
+        for: 1h
+        labels:
+          severity: warning
+          team: operations
+        annotations:
+          summary: "SSL/TLS certificate expiring within 15 days"
+          description: "Cert-manager TLS certificate for {{ $labels.instance }} expires in {{ $value | humanizeDuration }}."
+
+      # 14. Daily Database Backup Failure
+      - alert: KidsToonDatabaseBackupMissing
+        expr: (time() - kidstoon_database_backup_last_success_timestamp) > 90000
+        for: 1h
+        labels:
+          severity: critical
+          team: operations
+        annotations:
+          summary: "PostgreSQL automated database backup failure"
+          description: "No successful database snapshot recorded in the last 25 hours. RPO target violated."

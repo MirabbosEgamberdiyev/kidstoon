@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>KidsToon 2D Canvas Scene</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #87CEEB;
+        }
+        canvas {
+            display: block;
+            width: 1920px;
+            height: 1080px;
+        }
+    </style>
+</head>
+<body>
+<canvas id="stage" width="1920" height="1080"></canvas>
+<script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    // Deterministic render(t) function driven strictly by time t (in seconds)
+    window.render = function(t) {
+        ctx.clearRect(0, 0, 1920, 1080);
+
+        // 1. Sky & Sun
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, 700);
+        skyGrad.addColorStop(0, '#70c5ff');
+        skyGrad.addColorStop(1, '#e0f4ff');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, 1920, 700);
+
+        // Sun pulsing
+        const sunPulse = Math.sin(t * 3) * 8;
+        ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(1650, 180, 90 + sunPulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. Rolling Clouds
+        drawCloud((300 + t * 45) % 2100 - 150, 140, 80);
+        drawCloud((1100 + t * 30) % 2100 - 150, 220, 100);
+
+        // 3. Green Hills
+        const hillGrad = ctx.createLinearGradient(0, 600, 0, 1080);
+        hillGrad.addColorStop(0, '#78c850');
+        hillGrad.addColorStop(1, '#489828');
+        ctx.fillStyle = hillGrad;
+        ctx.beginPath();
+        ctx.ellipse(960, 1050, 1300, 480, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 4. Cheerful Cartoon Tractor (Animated bouncing & driving)
+        const tractorX = (t * 120) % 2200 - 250;
+        const tractorBounce = Math.sin(t * 12) * 10;
+        drawTractor(tractorX, 720 + tractorBounce, t);
+    };
+
+    function drawCloud(x, y, r) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(x + r * 0.7, y - r * 0.2, r * 0.75, 0, Math.PI * 2);
+        ctx.arc(x + r * 1.4, y, r * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawTractor(x, y, t) {
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Body (Red)
+        ctx.fillStyle = '#E52B50';
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 260, 140, 20);
+        ctx.fill();
+
+        // Cabin
+        ctx.fillStyle = '#C21838';
+        ctx.beginPath();
+        ctx.roundRect(140, -100, 120, 110, 15);
+        ctx.fill();
+
+        // Windshield Eye (Cute cartoon eye)
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(175, -50, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(180, -50, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Exhaust pipe with puffs
+        ctx.fillStyle = '#444444';
+        ctx.fillRect(40, -70, 18, 70);
+        const puffScale = (t * 8) % 1;
+        ctx.fillStyle = 'rgba(240, 240, 240, 0.7)';
+        ctx.beginPath();
+        ctx.arc(49, -80 - puffScale * 60, 15 * (1 + puffScale), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Big Back Wheel
+        drawWheel(220, 140, 75, t);
+        // Small Front Wheel
+        drawWheel(40, 140, 45, t);
+
+        ctx.restore();
+    }
+
+    function drawWheel(x, y, r, t) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * 10);
+
+        // Tire
+        ctx.fillStyle = '#222222';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rim
+        ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spokes
+        ctx.strokeStyle = '#222222';
+        ctx.lineWidth = 6;
+        for (let i = 0; i < 4; i++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, r * 0.58);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    // Default initial frame
+    window.render(0.0);
+</script>
+</body>
+</html>

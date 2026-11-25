@@ -1,0 +1,55 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-app-pdb
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: core-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-user-ui-pdb
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: user-ui
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: user-ui
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-admin-ui-pdb
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: admin-ui
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: admin-ui
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-render-pdb
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: render-worker
+spec:
+  maxUnavailable: "25%"
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: render-worker

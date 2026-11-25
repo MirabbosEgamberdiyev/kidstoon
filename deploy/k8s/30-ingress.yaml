@@ -1,0 +1,99 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kidstoon-user-ui-ingress
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: user-ui-ingress
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Frame-Options: SAMEORIGIN";
+      more_set_headers "X-Content-Type-Options: nosniff";
+spec:
+  tls:
+    - hosts:
+        - app.kidstoon.uz
+      secretName: kidstoon-user-tls-cert
+  rules:
+    - host: app.kidstoon.uz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kidstoon-user-ui-service
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kidstoon-admin-ui-ingress
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: admin-ui-ingress
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # ASVS Level 2: Strict Staff Backoffice IP Whitelist
+    nginx.ingress.kubernetes.io/whitelist-source-range: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-Content-Type-Options: nosniff";
+spec:
+  tls:
+    - hosts:
+        - admin.kidstoon.uz
+      secretName: kidstoon-admin-tls-cert
+  rules:
+    - host: admin.kidstoon.uz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kidstoon-admin-ui-service
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kidstoon-api-ingress
+  namespace: kidstoon
+  labels:
+    app.kubernetes.io/name: kidstoon-studio
+    app.kubernetes.io/component: api-ingress
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1800"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1800"
+    # SSE Emitter support
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  tls:
+    - hosts:
+        - api.kidstoon.uz
+      secretName: kidstoon-api-tls-cert
+  rules:
+    - host: api.kidstoon.uz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kidstoon-app-service
+                port:
+                  number: 8080

@@ -1,0 +1,37 @@
+{{- if .Values.renderWorker.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-render-scaler
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: render-worker
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "kidstoon-studio.fullname" . }}-render-worker
+  minReplicaCount: {{ .Values.renderWorker.keda.minReplicas | default 2 }}
+  maxReplicaCount: {{ .Values.renderWorker.keda.maxReplicas | default 20 }}
+  pollingInterval: {{ .Values.renderWorker.keda.pollingInterval | default 15 }}
+  cooldownPeriod: {{ .Values.renderWorker.keda.cooldownPeriod | default 300 }}
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: amqp
+        queueName: {{ .Values.renderWorker.keda.queueName | default "q.render.jobs" }}
+        mode: QueueLength
+        value: {{ .Values.renderWorker.keda.targetQueueLength | default "2" | quote }}
+      authenticationRef:
+        name: {{ include "kidstoon-studio.fullname" . }}-keda-rabbitmq-auth
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-keda-rabbitmq-auth
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: {{ include "kidstoon-studio.fullname" . }}-secrets
+      key: RABBITMQ_URI
+{{- end }}

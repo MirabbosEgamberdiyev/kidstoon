@@ -1,0 +1,22 @@
+# ==============================================================================
+# KidsToon Studio — Local Development Profile Configuration
+# ==============================================================================
+spring:
+  flyway:
+    baseline-on-migrate: true
+
+  datasource:
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:kidstoon_local_dev_password}}
+
+  rabbitmq:
+    password: ${SPRING_RABBITMQ_PASSWORD:${RABBITMQ_PASSWORD:kidstoon_local_rabbit_password}}
+
+kidstoon:
+  storage:
+    access-key: ${STORAGE_ACCESS_KEY:minio_local_dev_key}
+    secret-key: ${STORAGE_SECRET_KEY:minio_local_dev_secret}
+
+  security:
+    jwt-secret: ${JWT_SECRET:local_dev_jwt_secret_signing_key_kidstoon_min_32_characters_long!}
+    token-encryption-key: ${TOKEN_ENCRYPTION_KEY:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+    token-encryption-key-id: ${TOKEN_ENCRYPTION_KEY_ID:local-dev-key-v1}

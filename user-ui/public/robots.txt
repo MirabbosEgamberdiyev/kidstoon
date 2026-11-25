@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /app/
+Disallow: /auth/
+Disallow: /settings/
+
+Sitemap: https://kidstoon.uz/sitemap.xml

@@ -1,0 +1,331 @@
+package uz.kidstoon.render.worker;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rabbitmq.client.Channel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import uz.kidstoon.common.enums.AssetType;
+import uz.kidstoon.common.enums.JobStatus;
+import uz.kidstoon.common.enums.PublishMode;
+import uz.kidstoon.common.enums.StageStatus;
+import uz.kidstoon.common.enums.StageType;
+import uz.kidstoon.common.enums.VideoFormat;
+import uz.kidstoon.common.events.JobStatusChangedEvent;
+import uz.kidstoon.common.events.StageExecutionEvent;
+import uz.kidstoon.common.util.HashUtils;
+import uz.kidstoon.domain.entity.Asset;
+import uz.kidstoon.domain.entity.JobStageRun;
+import uz.kidstoon.domain.entity.Script;
+import uz.kidstoon.domain.entity.VideoJob;
+import uz.kidstoon.domain.outbox.OutboxService;
+import uz.kidstoon.domain.repository.AssetRepository;
+import uz.kidstoon.domain.repository.JobStageRunRepository;
+import uz.kidstoon.domain.repository.ScriptRepository;
+import uz.kidstoon.domain.repository.VideoJobRepository;
+import uz.kidstoon.domain.state.JobStateMachine;
+import uz.kidstoon.render.ffmpeg.FFmpegCommandBuilder;
+import uz.kidstoon.render.ffmpeg.ProcessExecutor;
+import uz.kidstoon.render.ffprobe.FFprobeVerifier;
+import uz.kidstoon.render.subtitles.SubtitleGenerator;
+import uz.kidstoon.storage.model.StoredObjectMetadata;
+import uz.kidstoon.storage.service.StorageService;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+@Slf4j
+@Component
+@org.springframework.context.annotation.Profile({"render", "local", "test"})
+@RequiredArgsConstructor
+public class RenderStageWorker {
+
+    private final VideoJobRepository jobRepository;
+    private final ScriptRepository scriptRepository;
+    private final AssetRepository assetRepository;
+    private final JobStageRunRepository stageRunRepository;
+    private final FFmpegCommandBuilder commandBuilder;
+    private final ProcessExecutor processExecutor;
+    private final FFprobeVerifier ffprobeVerifier;
+    private final SubtitleGenerator subtitleGenerator;
+    private final StorageService storageService;
+    private final JobStateMachine stateMachine;
+    private final OutboxService outboxService;
+    private final ObjectMapper objectMapper;
+
+    @Transactional
+    @RabbitListener(queues = "pipeline.render", ackMode = "MANUAL")
+    public void processRenderStage(
+            StageExecutionEvent event,
+            Channel channel,
+            @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag
+    ) throws IOException {
+        log.info("Processing RENDER stage for job: {}", event.getJobId());
+
+        VideoJob job = jobRepository.findById(event.getJobId()).orElse(null);
+        if (job == null || job.getStatus() == JobStatus.CANCELLED) {
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
+
+        Script script = scriptRepository.findByJobId(job.getId()).stream().findFirst().orElse(null);
+        if (script == null) {
+            log.error("No script found for job {}", job.getId());
+            channel.basicAck(deliveryTag, false);
+            return;
+        }
+
+        String inputHash = HashUtils.computeInputHash(job.getId(), StageType.RENDER, job.getDurationSec());
+        JobStageRun run = JobStageRun.builder()
+                .job(job)
+                .stage(StageType.RENDER)
+                .attempt(event.getAttempt())
+                .status(StageStatus.RUNNING)
+                .inputHash(inputHash)
+                .startedAt(Instant.now())
+                .build();
+        stageRunRepository.save(run);
+
+        Path workDir = null;
+
+        try {
+            workDir = Files.createTempDirectory("kidstoon_render_" + job.getId() + "_");
+            JsonNode scriptRoot = objectMapper.readTree(script.getJsonPayload());
+
+            // 1. Download Music Asset
+            Optional<Asset> musicAssetOpt = assetRepository.findByJobIdAndType(job.getId(), AssetType.MUSIC).stream().findFirst();
+            if (musicAssetOpt.isEmpty()) {
+                throw new IllegalStateException("No music asset found for job " + job.getId());
+            }
+            Path localMusicPath = workDir.resolve("music.wav");
+            storageService.downloadToFile(musicAssetOpt.get().getS3Key(), localMusicPath);
+
+            // 2. Resolve / Download Scene Clips
+            List<Asset> clipAssets = assetRepository.findByJobIdAndType(job.getId(), AssetType.SCENE_CLIP);
+            List<Path> localClipPaths = new ArrayList<>();
+
+            for (Asset clipAsset : clipAssets) {
+                int sceneIndex = clipAsset.getSceneIndex() != null ? clipAsset.getSceneIndex() : 1;
+                Path localClip = workDir.resolve("scene_" + sceneIndex + ".mp4");
+
+                if (clipAsset.getMetadataJson().contains("\"fallbackKenBurns\": true")) {
+                    // Generate Ken Burns clip from master scene image
+                    Optional<Asset> imgAssetOpt = assetRepository.findFirstByJobIdAndTypeAndSceneIndex(
+                            job.getId(), AssetType.SCENE_IMAGE, sceneIndex
+                    );
+                    if (imgAssetOpt.isPresent()) {
+                        Path localImg = workDir.resolve("scene_" + sceneIndex + "_img.png");
+                        storageService.downloadToFile(imgAssetOpt.get().getS3Key(), localImg);
+
+                        int sceneDuration = (int) Math.max(1, (clipAsset.getDurationMs() != null ? clipAsset.getDurationMs() / 1000 : 10));
+                        List<String> kbCmd = commandBuilder.buildKenBurnsClipCommand(localImg, sceneDuration, localClip);
+                        processExecutor.execute(kbCmd, Duration.ofMinutes(3));
+                    }
+                } else {
+                    storageService.downloadToFile(clipAsset.getS3Key(), localClip);
+                }
+
+                if (Files.exists(localClip)) {
+                    localClipPaths.add(localClip);
+                }
+            }
+
+            // 3. Generate Subtitles (ASS karaoke and SRT for YouTube)
+            Path localAss = workDir.resolve("subtitles.ass");
+            subtitleGenerator.generateAssSubtitles(scriptRoot, VideoFormat.LANDSCAPE_16_9, localAss);
+
+            Path localSrt = workDir.resolve("captions.srt");
+            subtitleGenerator.generateSrtSubtitles(scriptRoot, localSrt);
+
+            // Upload SRT caption asset
+            String srtS3Key = String.format("jobs/%s/captions/%s.srt", job.getId(), script.getLanguage());
+            StoredObjectMetadata srtMeta = storageService.uploadFile(srtS3Key, localSrt, "text/plain");
+            Asset srtAsset = Asset.builder()
+                    .job(job)
+                    .type(AssetType.SUBTITLE)
+                    .language(script.getLanguage())
+                    .s3Key(srtMeta.getS3Key())
+                    .mime("text/plain")
+                    .sizeBytes(srtMeta.getSizeBytes())
+                    .sha256(srtMeta.getSha256())
+                    .build();
+            assetRepository.save(srtAsset);
+
+            // 4. Render Requested Video Formats
+            List<String> requestedFormats = job.getRequestedFormats().isEmpty()
+                    ? List.of("16:9")
+                    : job.getRequestedFormats();
+
+            Path master169Video = null;
+
+            for (String formatLabel : requestedFormats) {
+                VideoFormat format = switch (formatLabel) {
+                    case "9:16", "SHORTS_9_16" -> VideoFormat.SHORTS_9_16;
+                    case "1:1", "SQUARE_1_1" -> VideoFormat.SQUARE_1_1;
+                    default -> VideoFormat.LANDSCAPE_16_9;
+                };
+
+                log.info("Rendering format {} for job {}", format.name(), job.getId());
+                Path renderedVideo = workDir.resolve("final_" + format.name().toLowerCase() + ".mp4");
+
+                // Generate ASS subtitles formatted specifically for this aspect ratio
+                Path formatAss = workDir.resolve("subtitles_" + format.name() + ".ass");
+                subtitleGenerator.generateAssSubtitles(scriptRoot, format, formatAss);
+
+                List<String> assembleCmd = commandBuilder.buildAssembleCommand(
+                        localClipPaths, localMusicPath, formatAss, format, renderedVideo
+                );
+                processExecutor.execute(assembleCmd, Duration.ofMinutes(15));
+
+                // Verify with ffprobe
+                ffprobeVerifier.verifyRenderedVideo(renderedVideo, (int) (job.getDurationSec() * 0.7));
+
+                if (format == VideoFormat.LANDSCAPE_16_9) {
+                    master169Video = renderedVideo;
+                }
+
+                // Upload to S3
+                String renderS3Key = String.format("jobs/%s/renders/video_%s_%s.mp4", job.getId(), format.name().toLowerCase(), script.getLanguage());
+                StoredObjectMetadata renderMeta = storageService.uploadFile(renderS3Key, renderedVideo, "video/mp4");
+
+                Asset renderAsset = Asset.builder()
+                        .job(job)
+                        .type(AssetType.RENDER)
+                        .format(format)
+                        .language(script.getLanguage())
+                        .s3Key(renderMeta.getS3Key())
+                        .mime("video/mp4")
+                        .sizeBytes(renderMeta.getSizeBytes())
+                        .sha256(renderMeta.getSha256())
+                        .width(format.getWidth())
+                        .height(format.getHeight())
+                        .durationMs(job.getDurationSec() * 1000L)
+                        .build();
+                assetRepository.save(renderAsset);
+            }
+
+            if (master169Video == null && !localClipPaths.isEmpty()) {
+                master169Video = workDir.resolve("final_landscape_16_9.mp4");
+            }
+
+            // 5. Generate Thumbnail (1280x720 JPEG) & Preview (480p)
+            if (master169Video != null && Files.exists(master169Video)) {
+                // Extract sharp frame at ~2.0 seconds
+                Path localThumb = workDir.resolve("thumbnail.jpg");
+                List<String> thumbCmd = commandBuilder.buildThumbnailCommand(master169Video, 2.0, localThumb);
+                processExecutor.execute(thumbCmd, Duration.ofSeconds(30));
+
+                String thumbS3Key = String.format("jobs/%s/thumbnails/thumbnail_1280x720.jpg", job.getId());
+                StoredObjectMetadata thumbMeta = storageService.uploadFile(thumbS3Key, localThumb, "image/jpeg");
+
+                Asset thumbAsset = Asset.builder()
+                        .job(job)
+                        .type(AssetType.THUMBNAIL)
+                        .format(VideoFormat.LANDSCAPE_16_9)
+                        .language(script.getLanguage())
+                        .s3Key(thumbMeta.getS3Key())
+                        .mime("image/jpeg")
+                        .sizeBytes(thumbMeta.getSizeBytes())
+                        .sha256(thumbMeta.getSha256())
+                        .width(1280)
+                        .height(720)
+                        .build();
+                assetRepository.save(thumbAsset);
+
+                // 480p Web Preview
+                Path localPreview = workDir.resolve("preview_480p.mp4");
+                List<String> prevCmd = commandBuilder.buildPreviewCommand(master169Video, localPreview);
+                processExecutor.execute(prevCmd, Duration.ofMinutes(5));
+
+                String prevS3Key = String.format("jobs/%s/previews/preview_480p.mp4", job.getId());
+                StoredObjectMetadata prevMeta = storageService.uploadFile(prevS3Key, localPreview, "video/mp4");
+
+                Asset prevAsset = Asset.builder()
+                        .job(job)
+                        .type(AssetType.PREVIEW)
+                        .format(VideoFormat.LANDSCAPE_16_9)
+                        .s3Key(prevMeta.getS3Key())
+                        .mime("video/mp4")
+                        .sizeBytes(prevMeta.getSizeBytes())
+                        .sha256(prevMeta.getSha256())
+                        .build();
+                assetRepository.save(prevAsset);
+            }
+
+            // 6. Advance State Machine
+            stateMachine.transition(job, JobStatus.RENDERED);
+            JobStatus nextStatus = stateMachine.getPostRenderStatus(job.getPublishMode());
+            stateMachine.transition(job, nextStatus);
+            jobRepository.save(job);
+
+            run.setStatus(StageStatus.SUCCESS);
+            run.setFinishedAt(Instant.now());
+            run.setCostUsd(BigDecimal.ZERO);
+            run.setProvider("FFMPEG_6");
+            stageRunRepository.save(run);
+
+            // If publishMode is not REQUIRE_APPROVAL, dispatch to distribution worker immediately
+            if (nextStatus == JobStatus.DISTRIBUTING) {
+                outboxService.publish(
+                        "VideoJob", job.getId().toString(), "STAGE_READY",
+                        StageExecutionEvent.builder()
+                                .jobId(job.getId())
+                                .stage(StageType.DISTRIBUTION)
+                                .attempt(1)
+                                .inputHash(job.getId().toString())
+                                .build()
+                );
+            }
+
+            // Publish status changed event for Web UI
+            outboxService.publish(
+                    "VideoJob", job.getId().toString(), "STATUS_CHANGED",
+                    JobStatusChangedEvent.builder()
+                            .jobId(job.getId())
+                            .previousStatus(JobStatus.CLIPS_READY)
+                            .newStatus(nextStatus)
+                            .message(nextStatus == JobStatus.AWAITING_APPROVAL ? "Video tayyor. Inson tasdig'i kutilmoqda" : "Video tayyor. YouTube ga yuklanmoqda")
+                            .progressPercent(nextStatus == JobStatus.AWAITING_APPROVAL ? 90 : 92)
+                            .build()
+            );
+
+            channel.basicAck(deliveryTag, false);
+            log.info("Successfully completed RENDER stage for job {}", job.getId());
+
+        } catch (Exception e) {
+            log.error("Failed to execute RENDER stage for job {}", job.getId(), e);
+            run.setStatus(StageStatus.FAILED);
+            run.setFinishedAt(Instant.now());
+            run.setErrorMessage(e.getMessage());
+            stageRunRepository.save(run);
+
+            if (event.getAttempt() >= 3) {
+                job.setStatus(JobStatus.FAILED);
+                job.setErrorMessage("Render stage failed: " + e.getMessage());
+                jobRepository.save(job);
+                channel.basicReject(deliveryTag, false);
+            } else {
+                channel.basicNack(deliveryTag, false, true);
+            }
+        } finally {
+            if (workDir != null) {
+                try {
+                    org.springframework.util.FileSystemUtils.deleteRecursively(workDir);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+}

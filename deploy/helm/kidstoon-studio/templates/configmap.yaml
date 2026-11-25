@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-config
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfilesActive | quote }}
+  SERVER_PORT: "8080"
+  DB_HOST: {{ .Values.config.dbHost | quote }}
+  DB_PORT: {{ .Values.config.dbPort | quote }}
+  DB_NAME: {{ .Values.config.dbName | quote }}
+  DB_USER: {{ .Values.config.dbUser | quote }}
+  RABBITMQ_HOST: {{ .Values.config.rabbitmqHost | quote }}
+  RABBITMQ_PORT: {{ .Values.config.rabbitmqPort | quote }}
+  RABBITMQ_USER: {{ .Values.config.rabbitmqUser | quote }}
+  STORAGE_ENDPOINT: {{ .Values.config.storageEndpoint | quote }}
+  STORAGE_BUCKET: {{ .Values.config.storageBucket | quote }}
+  STORAGE_REGION: {{ .Values.config.storageRegion | quote }}
+  STORAGE_INTERMEDIATE_RETENTION_DAYS: {{ .Values.config.storageRetentionDays | quote }}
+  BUDGET_PER_JOB_USD: {{ .Values.config.budgetPerJobUsd | quote }}
+  BUDGET_PER_DAY_USD: {{ .Values.config.budgetPerDayUsd | quote }}
+  BUDGET_PER_MONTH_USD: {{ .Values.config.budgetPerMonthUsd | quote }}
+  YOUTUBE_DAILY_QUOTA_LIMIT: {{ .Values.config.youtubeDailyQuotaLimit | quote }}
+  YOUTUBE_ANTI_DUPLICATION_GUARD: {{ .Values.config.antiDuplicationGuard | quote }}

@@ -1,0 +1,330 @@
+package uz.kidstoon.api.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import uz.kidstoon.common.enums.StaffRole;
+import uz.kidstoon.common.enums.TenantRole;
+import uz.kidstoon.common.enums.TenantType;
+
+import java.util.List;
+import java.util.UUID;
+
+public class AuthDtos {
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LoginRequest {
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email must be valid")
+        private String email;
+
+        @NotBlank(message = "Password must not be blank")
+        private String password;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SignUpRequest {
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email must be valid")
+        private String email;
+
+        @NotBlank(message = "Password must not be blank")
+        @Size(min = 8, message = "Password must be at least 8 characters")
+        private String password;
+
+        @NotBlank(message = "Display name must not be blank")
+        private String displayName;
+
+        private String tenantName;
+
+        @Builder.Default
+        private boolean ageConfirmed18Plus = true;
+
+        @Builder.Default
+        private boolean termsAccepted = true;
+
+        @Builder.Default
+        private boolean marketingConsent = false;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CreateUserRequest {
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email must be valid")
+        private String email;
+
+        @NotBlank(message = "Password must not be blank")
+        private String password;
+
+        @NotBlank(message = "Display name must not be blank")
+        private String displayName;
+
+        private uz.kidstoon.common.enums.UserRole role;
+        private String locale;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateUserRequest {
+        private String displayName;
+        private uz.kidstoon.common.enums.UserRole role;
+        private Boolean active;
+        private String locale;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LoginResponse {
+        private String token;
+        @Builder.Default
+        private String tokenType = "Bearer";
+        private String refreshToken;
+        private UserDto user;
+        private TenantDto activeTenant;
+        private List<TenantDto> availableTenants;
+        private boolean mfaRequired;
+        private String mfaToken;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UserDto {
+        private UUID id;
+        private String email;
+        private String displayName;
+        private uz.kidstoon.common.enums.UserRole role;
+        private String locale;
+        private String timezone;
+        private boolean emailVerified;
+        private boolean mfaEnabled;
+        private boolean active;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TenantDto {
+        private UUID id;
+        private String name;
+        private TenantType type;
+        private TenantRole role;
+        private String planId;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class MfaVerifyRequest {
+        @NotBlank
+        private String mfaToken;
+
+        private String code;
+        private String recoveryCode;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class MfaSetupResponse {
+        private String secret;
+        private String qrCodeUri;
+        private List<String> recoveryCodes;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class MfaEnableRequest {
+        @NotBlank
+        private String secret;
+
+        @NotBlank
+        private String code;
+
+        @NotNull
+        private List<String> recoveryCodes;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RefreshTokenRequest {
+        @NotBlank
+        private String refreshToken;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class InviteMemberRequest {
+        @NotBlank
+        @Email
+        private String email;
+
+        @NotNull
+        private TenantRole role;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffLoginRequest {
+        @NotBlank
+        @Email
+        private String email;
+
+        @NotBlank
+        private String password;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffMfaRequest {
+        @NotBlank
+        private String mfaToken;
+
+        @NotBlank
+        private String code;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffLoginResponse {
+        private String token;
+        @Builder.Default
+        private String tokenType = "Bearer";
+        private UUID staffId;
+        private String email;
+        private String displayName;
+        private StaffRole role;
+        private boolean mfaRequired;
+        private String mfaToken;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffImpersonateRequest {
+        @NotNull
+        private UUID targetTenantId;
+
+        @NotBlank
+        private String reason;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffUserDto {
+        private UUID id;
+        private String email;
+        private String displayName;
+        private StaffRole role;
+        private uz.kidstoon.common.enums.StaffUserStatus status;
+        private boolean mfaEnabled;
+        private java.time.Instant lastLoginAt;
+        private java.time.Instant createdAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CreateStaffUserRequest {
+        @NotBlank
+        @Email
+        private String email;
+
+        @NotBlank
+        @Size(min = 8)
+        private String password;
+
+        @NotBlank
+        private String displayName;
+
+        @NotNull
+        private StaffRole role;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateStaffRoleRequest {
+        @NotNull
+        private StaffRole role;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateStaffStatusRequest {
+        @NotNull
+        private uz.kidstoon.common.enums.StaffUserStatus status;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffTenantDetailResponse {
+        private UUID id;
+        private String name;
+        private uz.kidstoon.common.enums.TenantType type;
+        private String planId;
+        private uz.kidstoon.common.enums.TenantStatus status;
+        private String country;
+        private int moderationViolationCount;
+        private boolean flaggedForReview;
+        private int concurrencyLimit;
+        private int dailyYoutubeUploadsLimit;
+        private Long creditBalance;
+        private Long lifetimeCreditsGranted;
+        private Long lifetimeCreditsSpent;
+        private long memberCount;
+        private long videoCount;
+        private java.time.Instant createdAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffTenantActionRequest {
+        @NotBlank
+        private String reason;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StaffChangePlanRequest {
+        @NotBlank
+        private String planId;
+
+        @NotBlank
+        private String reason;
+    }
+}

@@ -1,0 +1,297 @@
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 16 Relational Database
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: kidstoon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kidstoon
+      POSTGRES_USER: kidstoon
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-kidstoon_local_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kidstoon -d kidstoon"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 2. RabbitMQ 3.13 Message Broker with Management Web UI
+  # ----------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: kidstoon-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: kidstoon
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-kidstoon_local_rabbit_password}
+    ports:
+      - "5672:5672"     # AMQP protocol
+      - "15672:15672"   # Management Web UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 3. MinIO S3-Compatible Object Storage
+  # ----------------------------------------------------------------------------
+  minio:
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    container_name: kidstoon-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:-minio_local_dev_key}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:-minio_local_dev_secret}
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web Console
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kidstoon-net
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-05-09T17-04-24Z
+    container_name: kidstoon-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set local http://minio:9000 ${STORAGE_ACCESS_KEY:-minio_local_dev_key} ${STORAGE_SECRET_KEY:-minio_local_dev_secret};
+      /usr/bin/mc mb local/kidstoon-assets --ignore-existing;
+      echo 'MinIO private kidstoon-assets bucket initialized (zero public anonymous access)';
+      exit 0;
+      "
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 4. Spring Boot 3.3 Application Backend (API & Orchestrator Pod)
+  # ----------------------------------------------------------------------------
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.app
+    container_name: kidstoon-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,local
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "none"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/kidstoon
+      SPRING_DATASOURCE_USERNAME: kidstoon
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-kidstoon_local_dev_password}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: kidstoon
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-kidstoon_local_rabbit_password}
+      KIDSTOON_STORAGE_ENDPOINT: http://minio:9000
+      KIDSTOON_STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-minio_local_dev_key}
+      KIDSTOON_STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-minio_local_dev_secret}
+      KIDSTOON_STORAGE_ACCESSKEY: ${STORAGE_ACCESS_KEY:-minio_local_dev_key}
+      KIDSTOON_STORAGE_SECRETKEY: ${STORAGE_SECRET_KEY:-minio_local_dev_secret}
+      KIDSTOON_STORAGE_BUCKET: kidstoon-assets
+      KIDSTOON_SECURITY_JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_signing_key_kidstoon_min_32_characters_long!}
+      KIDSTOON_SECURITY_TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-e7b8a1c3d5f9420689b7e4c1a2d5f8e03b6c9a2d4f7e1b5a8c0d3f6e9a2b5c8d}
+      KIDSTOON_SECURITY_TOKEN_ENCRYPTION_KEY_ID: ${TOKEN_ENCRYPTION_KEY_ID:-local-dev-key-v1}
+    ports:
+      - "${APP_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health | grep UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 5. Dedicated Render Worker Pod (FFmpeg 6+ & Playwright 2D Engine)
+  # ----------------------------------------------------------------------------
+  render-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.render-worker
+    container_name: kidstoon-render-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,render,local
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "none"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/kidstoon
+      SPRING_DATASOURCE_USERNAME: kidstoon
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-kidstoon_local_dev_password}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: kidstoon
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-kidstoon_local_rabbit_password}
+      KIDSTOON_STORAGE_ENDPOINT: http://minio:9000
+      KIDSTOON_STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-minio_local_dev_key}
+      KIDSTOON_STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-minio_local_dev_secret}
+      KIDSTOON_STORAGE_ACCESSKEY: ${STORAGE_ACCESS_KEY:-minio_local_dev_key}
+      KIDSTOON_STORAGE_SECRETKEY: ${STORAGE_SECRET_KEY:-minio_local_dev_secret}
+      KIDSTOON_STORAGE_BUCKET: kidstoon-assets
+      FFMPEG_PATH: /usr/local/bin/ffmpeg
+      FFPROBE_PATH: /usr/local/bin/ffprobe
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 6. Admin UI (React 18 + Nginx reverse proxy)
+  # ----------------------------------------------------------------------------
+  admin-ui:
+    build:
+      context: ../admin-ui
+      dockerfile: Dockerfile
+    container_name: kidstoon-admin-ui
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    depends_on:
+      - app
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 7. User UI (Creator Portal: React 18 + Nginx reverse proxy)
+  # ----------------------------------------------------------------------------
+  user-ui:
+    build:
+      context: ../user-ui
+      dockerfile: Dockerfile
+    container_name: kidstoon-user-ui
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - app
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 8. Prometheus Observability Server
+  # ----------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: kidstoon-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 9. Grafana Metrics Visualization & Alerting Dashboards
+  # ----------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: kidstoon-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    ports:
+      - "3002:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 10. Redis 7 In-Memory Cache & Distributed Rate Limiter
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: kidstoon-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-kidstoon_local_redis_password}"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-kidstoon_local_redis_password}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - kidstoon-net
+
+  # ----------------------------------------------------------------------------
+  # 11. MailHog Local SMTP & Email Verification Server
+  # ----------------------------------------------------------------------------
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: kidstoon-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP server
+      - "8025:8025"   # Web UI for checking email verification links
+    networks:
+      - kidstoon-net
+
+volumes:
+  postgres-data:
+    name: kidstoon_postgres_data
+  rabbitmq-data:
+    name: kidstoon_rabbitmq_data
+  minio-data:
+    name: kidstoon_minio_data
+  redis-data:
+    name: kidstoon_redis_data
+  prometheus-data:
+    name: kidstoon_prometheus_data
+  grafana-data:
+    name: kidstoon_grafana_data
+
+networks:
+  kidstoon-net:
+    name: kidstoon_network
+    driver: bridge

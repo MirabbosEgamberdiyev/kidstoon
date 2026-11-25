@@ -1,0 +1,71 @@
+# ==============================================================================
+# KidsToon Studio — Git Ignore Configuration
+# ==============================================================================
+
+# Compiled Java class files & artifacts
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+
+# Node / Frontend artifacts
+node_modules/
+dist/
+dist-ssr/
+build/
+.next/
+.turbo/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment & Secrets (NEVER COMMIT)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE & Editor files
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+
+# OS-specific files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# Logs & Temporary runtime files
+logs/
+*.log
+*.tmp
+*.temp
+storage-data/
+minio-data/
+postgres-data/
+rabbitmq-data/
+test-reports/
+coverage/
+.nyc_output/

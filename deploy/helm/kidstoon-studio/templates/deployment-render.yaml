@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kidstoon-studio.fullname" . }}-render-worker
+  labels:
+    {{- include "kidstoon-studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: render-worker
+spec:
+  replicas: {{ .Values.renderWorker.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "kidstoon-studio.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: render-worker
+  template:
+    metadata:
+      labels:
+        {{- include "kidstoon-studio.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: render-worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      terminationGracePeriodSeconds: 180
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: render-worker
+          image: "{{ .Values.renderWorker.image.repository }}:{{ .Values.renderWorker.image.tag }}"
+          imagePullPolicy: {{ .Values.renderWorker.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "kidstoon-studio.fullname" . }}-config
+            - secretRef:
+                name: {{ include "kidstoon-studio.fullname" . }}-secrets
+          resources:
+            {{- toYaml .Values.renderWorker.resources | nindent 12 }}
+          volumeMounts:
+            - name: scratch-storage
+              mountPath: /tmp/kidstoon-renders
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: scratch-storage
+          persistentVolumeClaim:
+            claimName: {{ include "kidstoon-studio.fullname" . }}-render-scratch-pvc

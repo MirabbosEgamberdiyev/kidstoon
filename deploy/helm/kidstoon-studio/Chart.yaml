@@ -1,0 +1,16 @@
+apiVersion: v2
+name: kidstoon-studio
+description: A Helm chart for KidsToon Studio — AI Musical Cartoon Generation & Multi-Channel YouTube Publishing Platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - animation
+  - youtube
+  - pipeline
+  - ffmpeg
+  - gemini
+  - ai
+maintainers:
+  - name: KidsToon Platform Team
+    email: platform@kidstoon.uz
