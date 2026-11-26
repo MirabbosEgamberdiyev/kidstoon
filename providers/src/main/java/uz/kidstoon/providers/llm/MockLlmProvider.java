@@ -3,6 +3,7 @@ package uz.kidstoon.providers.llm;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import uz.kidstoon.providers.model.AiTextGenerationResult;
 import uz.kidstoon.providers.model.ModerationResult;
 import uz.kidstoon.providers.model.ScriptGenerationResult;
 import uz.kidstoon.providers.model.ScriptPromptRequest;
@@ -54,6 +55,19 @@ public class MockLlmProvider implements LlmProvider {
                 .containsScaryOrViolentContent(false)
                 .flaggedTerms(List.of())
                 .reason("Mock moderation approved")
+                .build();
+    }
+
+    @Override
+    public AiTextGenerationResult generateText(String systemInstruction, String userPrompt) {
+        return AiTextGenerationResult.builder()
+                .text("Mock Gemini response for: " + (userPrompt != null ? userPrompt : ""))
+                .modelUsed("mock-llm")
+                .promptTokens(20)
+                .candidateTokens(12)
+                .totalTokens(32)
+                .latencyMs(1L)
+                .costUsd(BigDecimal.ZERO)
                 .build();
     }
 

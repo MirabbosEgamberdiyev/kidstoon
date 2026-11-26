@@ -120,6 +120,13 @@ services:
       KIDSTOON_SECURITY_JWT_SECRET: ${JWT_SECRET:-local_dev_jwt_secret_signing_key_kidstoon_min_32_characters_long!}
       KIDSTOON_SECURITY_TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-e7b8a1c3d5f9420689b7e4c1a2d5f8e03b6c9a2d4f7e1b5a8c0d3f6e9a2b5c8d}
       KIDSTOON_SECURITY_TOKEN_ENCRYPTION_KEY_ID: ${TOKEN_ENCRYPTION_KEY_ID:-local-dev-key-v1}
+      LLM_PROVIDER_TYPE: ${LLM_PROVIDER_TYPE:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-flash-lite-latest,gemini-3.5-flash,gemini-3.1-flash-lite}
+      HTTP_PROXY: ${CONTAINER_HTTP_PROXY:-}
+      HTTPS_PROXY: ${CONTAINER_HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,postgres,rabbitmq,minio}
     ports:
       - "127.0.0.1:${APP_PORT:-8081}:8080"
     deploy:

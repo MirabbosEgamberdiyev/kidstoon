@@ -13,6 +13,7 @@ import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.provider.ProviderCostTracker;
 import uz.kidstoon.providers.llm.LlmProvider;
+import uz.kidstoon.providers.model.AiTextGenerationResult;
 import uz.kidstoon.providers.model.ModerationResult;
 import uz.kidstoon.providers.model.ScriptGenerationResult;
 import uz.kidstoon.providers.model.ScriptPromptRequest;
@@ -122,5 +123,51 @@ public class ResilientLlmProvider implements LlmProvider {
                     e
             );
         }
+    }
+
+    @Override
+    public ModerationResult moderateContentWithAi(String text) {
+        if (ResilientProviderSupport.isMockMode(configuredType)) {
+            if (mockDelegate == null) {
+                throw new KidsToonException(ErrorCode.PROMPT_SAFETY_VIOLATION, "Mock moderation disabled outside local/test profiles");
+            }
+            return mockDelegate.moderateContentWithAi(text);
+        }
+        try {
+            Supplier<ModerationResult> decorated = CircuitBreaker.decorateSupplier(
+                    circuitBreaker,
+                    () -> primary.moderateContentWithAi(text)
+            );
+            return decorated.get();
+        } catch (KidsToonException kex) {
+            throw kex;
+        } catch (Exception e) {
+            throw new KidsToonException(
+                    ErrorCode.PROMPT_SAFETY_VIOLATION,
+                    "AI content safety moderation unavailable — failing closed: " + e.getMessage(),
+                    e
+            );
+        }
+    }
+
+    @Override
+    public AiTextGenerationResult generateText(String systemInstruction, String userPrompt) {
+        return ResilientProviderSupport.execute(
+                "LLM",
+                configuredType,
+                mockDelegate != null,
+                () -> primary.generateText(systemInstruction, userPrompt),
+                primary.getProviderName(),
+                mockDelegate != null ? () -> mockDelegate.generateText(systemInstruction, userPrompt) : null,
+                mockDelegate != null ? mockDelegate.getProviderName() : "NONE",
+                "GENERATE_TEXT",
+                new BigDecimal("0.0020"),
+                costTracker,
+                circuitBreaker,
+                r -> r != null ? r.getPromptTokens() : 0,
+                r -> r != null ? r.getCandidateTokens() : 0,
+                r -> 1,
+                r -> r != null && r.getCostUsd() != null ? r.getCostUsd() : BigDecimal.ZERO
+        );
     }
 }

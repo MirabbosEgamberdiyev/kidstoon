@@ -134,10 +134,13 @@ kidstoon:
   providers:
     llm:
       type: ${LLM_PROVIDER_TYPE:gemini}
-      model: ${GEMINI_MODEL:gemini-2.0-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      model: ${GEMINI_MODEL:gemini-flash-latest}
+      fallback-models: ${GEMINI_FALLBACK_MODELS:gemini-flash-lite-latest,gemini-3.5-flash,gemini-3.1-flash-lite}
       api-key: ${GEMINI_API_KEY:}
-      temperature: 0.7
-      max-output-tokens: 8192
+      temperature: ${GEMINI_TEMPERATURE:0.7}
+      max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:8192}
+      request-timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:30}
     music:
       type: ${MUSIC_PROVIDER_TYPE:elevenlabs}
       enabled: ${MUSIC_PROVIDER_ENABLED:true}

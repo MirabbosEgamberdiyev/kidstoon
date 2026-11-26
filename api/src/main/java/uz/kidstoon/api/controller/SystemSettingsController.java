@@ -23,7 +23,7 @@ public class SystemSettingsController {
     @Value("${kidstoon.render.shorts-max-sec:60}")
     private int shortsMaxSeconds;
 
-    @Value("${kidstoon.providers.llm.model:gemini-2.0-flash}")
+    @Value("${kidstoon.providers.llm.model:gemini-flash-latest}")
     private String llmModel;
 
     @Value("${kidstoon.providers.music.type:MOCK}")

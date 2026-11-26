@@ -5,6 +5,7 @@ import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 
@@ -35,7 +36,8 @@ public final class ProviderHttpSupport {
             } catch (WebClientResponseException wcre) {
                 lastError = wcre;
                 int status = wcre.getStatusCode().value();
-                boolean retryable = status == 429 || status >= 500;
+                boolean dailyQuotaExhausted = status == 429 && isDailyQuotaExhausted(wcre.getResponseBodyAsString());
+                boolean retryable = (status == 429 && !dailyQuotaExhausted) || status >= 500;
                 if (!retryable || attempt == MAX_ATTEMPTS) {
                     throw wcre;
                 }
@@ -73,6 +75,14 @@ public final class ProviderHttpSupport {
         });
     }
 
+    private static boolean isDailyQuotaExhausted(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) {
+            return false;
+        }
+        String lower = responseBody.toLowerCase();
+        return lower.contains("per day limit exceeded") || lower.contains("daily limit");
+    }
+
     private static long computeWaitMs(WebClientResponseException wcre, int attempt) {
         if (wcre.getStatusCode().value() == 429) {
             String retryAfter = wcre.getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
@@ -90,8 +100,16 @@ public final class ProviderHttpSupport {
     private static boolean isTransientException(Throwable e) {
         Throwable cur = e;
         while (cur != null) {
-            if (cur instanceof java.io.IOException || cur instanceof java.util.concurrent.TimeoutException) {
+            if (cur instanceof WebClientRequestException
+                    || cur instanceof java.io.IOException
+                    || cur instanceof java.util.concurrent.TimeoutException
+                    || cur instanceof io.netty.handler.timeout.TimeoutException
+                    || cur instanceof io.netty.channel.ConnectTimeoutException) {
                 return true;
+            }
+            String className = cur.getClass().getName();
+            if ("reactor.core.Exceptions$ReactiveException".equals(className) && cur.getCause() == null) {
+                return false;
             }
             cur = cur.getCause();
         }

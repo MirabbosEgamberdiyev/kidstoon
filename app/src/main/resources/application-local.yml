@@ -2,6 +2,10 @@
 # KidsToon Studio — Local Development Profile Configuration
 # ==============================================================================
 spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   flyway:
     baseline-on-migrate: true
 
@@ -27,7 +31,7 @@ kidstoon:
 
   providers:
     llm:
-      type: ${LLM_PROVIDER_TYPE:MOCK}
+      type: ${LLM_PROVIDER_TYPE:gemini}
     music:
       type: ${MUSIC_PROVIDER_TYPE:MOCK}
     image:

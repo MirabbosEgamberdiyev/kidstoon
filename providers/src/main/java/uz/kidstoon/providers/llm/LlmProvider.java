@@ -1,5 +1,6 @@
 package uz.kidstoon.providers.llm;
 
+import uz.kidstoon.providers.model.AiTextGenerationResult;
 import uz.kidstoon.providers.model.ModerationResult;
 import uz.kidstoon.providers.model.ScriptGenerationResult;
 import uz.kidstoon.providers.model.ScriptPromptRequest;
@@ -16,4 +17,12 @@ public interface LlmProvider {
     VisionQcResult evaluateImageQuality(byte[] imageBytes, String expectedDescriptionEn);
 
     ModerationResult moderateContent(String text);
+
+    default ModerationResult moderateContentWithAi(String text) {
+        return moderateContent(text);
+    }
+
+    default AiTextGenerationResult generateText(String systemInstruction, String userPrompt) {
+        throw new UnsupportedOperationException("Text generation is not implemented by " + getProviderName());
+    }
 }

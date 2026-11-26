@@ -114,7 +114,10 @@ public class ScriptStageWorker {
                         .schemaVersion(result.getSchemaVersion())
                         .validated(result.isValidated())
                         .build();
-                scriptRepository.save(script);
+                Script savedScript = scriptRepository.save(script);
+                if (savedScript != null) {
+                    script = savedScript;
+                }
 
                 // Update Job State Machine
                 stateMachine.transition(job, JobStatus.SCRIPT_READY);

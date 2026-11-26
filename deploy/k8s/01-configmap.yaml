@@ -22,7 +22,7 @@ data:
   STORAGE_REGION: "us-east-1"
   STORAGE_BUCKET: "kidstoon-assets"
   STORAGE_INTERMEDIATE_RETENTION_DAYS: "7"
-  GEMINI_MODEL: "gemini-2.0-flash"
+  GEMINI_MODEL: "gemini-flash-latest"
   FFMPEG_PATH: "ffmpeg"
   FFPROBE_PATH: "ffprobe"
   RENDER_THREADS: "4"
