@@ -45,6 +45,10 @@ public class StaffService {
     private final StaffRefreshTokenService staffRefreshTokenService;
     private volatile String dummyPasswordHash;
 
+    /** Mandatory TOTP for staff. May be disabled ONLY in local/test profiles (enforced by StartupSecretsValidator). */
+    @org.springframework.beans.factory.annotation.Value("${kidstoon.security.staff-mfa-required:true}")
+    private boolean staffMfaRequired;
+
     @Transactional
     public StaffLoginResponse login(StaffLoginRequest request) {
         Optional<StaffUser> staffOpt = staffUserRepository.findByEmailIgnoreCase(request.getEmail());
@@ -72,6 +76,13 @@ public class StaffService {
         staff.setLockedUntil(null);
         if (passwordEncoder.upgradeEncoding(staff.getPasswordHash())) {
             staff.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        }
+
+        if (!staffMfaRequired) {
+            // Local/dev convenience: password-only staff sign-in (never enabled in production profiles).
+            staff.setLastLoginAt(Instant.now());
+            staffUserRepository.save(staff);
+            return buildAuthenticatedStaffResponse(staff, tokenProvider.generateStaffToken(staff));
         }
 
         boolean missingMfa = staff.getMfaSecret() == null || staff.getMfaSecret().isBlank();

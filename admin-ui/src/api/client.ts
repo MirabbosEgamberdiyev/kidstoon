@@ -142,11 +142,13 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
 
   if (!response.ok) {
     let errorDetail = 'API Request Failed';
+    // Read the body once as text, then try JSON (a body can only be consumed once).
+    const rawBody = await response.text().catch(() => '');
     try {
-      const errorJson = await response.json();
+      const errorJson = JSON.parse(rawBody);
       errorDetail = errorJson.detail || errorJson.title || errorJson.message || errorDetail;
     } catch {
-      errorDetail = await response.text();
+      errorDetail = rawBody || errorDetail;
     }
     throw new Error(errorDetail);
   }

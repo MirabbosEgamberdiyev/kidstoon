@@ -105,4 +105,18 @@ class StartupSecretsValidatorTest {
 
         validator.validateSecretsOnStartup();
     }
+
+    @Test
+    @DisplayName("StartupSecretsValidator rejects disabled staff MFA outside local/test profiles")
+    void shouldRejectDisabledStaffMfaInProd() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod");
+
+        StartupSecretsValidator validator = new StartupSecretsValidator(env);
+        ReflectionTestUtils.setField(validator, "staffMfaRequired", false);
+
+        assertThatThrownBy(validator::validateSecretsOnStartup)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("staff-mfa-required");
+    }
 }

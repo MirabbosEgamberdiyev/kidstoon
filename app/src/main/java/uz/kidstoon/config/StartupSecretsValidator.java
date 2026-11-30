@@ -103,6 +103,9 @@ public class StartupSecretsValidator {
     @Value("${kidstoon.telegram.bot-token:}")
     private String telegramBotToken;
 
+    @Value("${kidstoon.security.staff-mfa-required:true}")
+    private boolean staffMfaRequired = true;
+
     @Value("${kidstoon.app.public-base-url:}")
     private String publicBaseUrl;
 
@@ -127,6 +130,9 @@ public class StartupSecretsValidator {
         }
 
         if (!isLocal) {
+            if (!staffMfaRequired) {
+                throw new IllegalStateException("Startup check failed: kidstoon.security.staff-mfa-required=false is only allowed in local/test profiles.");
+            }
             validateSecret("kidstoon.security.jwt-secret", jwtSecret, 32);
             validateSecret("kidstoon.security.token-encryption-key", tokenEncryptionKey, 32);
             validatePublicBaseUrl();
