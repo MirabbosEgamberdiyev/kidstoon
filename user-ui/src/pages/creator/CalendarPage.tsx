@@ -3,10 +3,8 @@ import { Calendar as CalendarIcon, Clock, AlertCircle } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
+import { tashkentDayKey } from '../../utils/dates';
 import { DistributionTargetResponse } from '../../types/api';
-
-/** YYYY-MM-DD for the Asia/Tashkent calendar day (UTC slicing shifts items near midnight). */
-const tashkentDayKey = (d: Date): string => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' });
 
 export const CalendarPage: React.FC = () => {
   const { t, locale } = useTranslation();
