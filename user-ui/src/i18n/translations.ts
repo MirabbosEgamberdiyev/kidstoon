@@ -2,6 +2,7 @@ import { creator_a } from './creator/group-a';
 import { creator_b } from './creator/group-b';
 import { creator_c } from './creator/group-c';
 import { creator_d } from './creator/group-d';
+import { creator_e } from './creator/group-e';
 
 export type Locale = 'uz' | 'ru' | 'en';
 
@@ -461,10 +462,10 @@ const base = {
   }
 };
 
-const groups = [creator_a, creator_b, creator_c, creator_d];
+const groups = [creator_a, creator_b, creator_c, creator_d, creator_e];
 
 export const translations = {
-  uz: Object.assign({}, base.uz, ...groups.map((g) => g.uz)) as typeof base.uz & typeof creator_a.uz & typeof creator_b.uz & typeof creator_c.uz & typeof creator_d.uz,
-  ru: Object.assign({}, base.ru, ...groups.map((g) => g.ru)) as typeof base.ru & typeof creator_a.ru & typeof creator_b.ru & typeof creator_c.ru & typeof creator_d.ru,
-  en: Object.assign({}, base.en, ...groups.map((g) => g.en)) as typeof base.en & typeof creator_a.en & typeof creator_b.en & typeof creator_c.en & typeof creator_d.en,
+  uz: Object.assign({}, base.uz, ...groups.map((g) => g.uz)) as typeof base.uz & typeof creator_a.uz & typeof creator_b.uz & typeof creator_c.uz & typeof creator_d.uz & typeof creator_e.uz,
+  ru: Object.assign({}, base.ru, ...groups.map((g) => g.ru)) as typeof base.ru & typeof creator_a.ru & typeof creator_b.ru & typeof creator_c.ru & typeof creator_d.ru & typeof creator_e.ru,
+  en: Object.assign({}, base.en, ...groups.map((g) => g.en)) as typeof base.en & typeof creator_a.en & typeof creator_b.en & typeof creator_c.en & typeof creator_d.en & typeof creator_e.en,
 };

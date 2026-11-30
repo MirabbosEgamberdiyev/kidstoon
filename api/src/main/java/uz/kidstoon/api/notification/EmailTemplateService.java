@@ -64,6 +64,19 @@ public class EmailTemplateService {
         return new RenderedEmail(subject, html.toString());
     }
 
+    /** Renders a single-call-to-action account email (PASSWORD_RESET / EMAIL_VERIFICATION) around the given link. */
+    public RenderedEmail renderLinkEmail(String eventType, String locale, String link) {
+        String lang = AppLocale.resolve(locale);
+        String prefix = "email." + eventType + ".";
+        String subject = Messages.get(lang, prefix + "subject") + " — " + Messages.get(lang, "email.subjectSuffix");
+        String safeLink = esc(link);
+        String html = "<div style='font-family:sans-serif;'><h2>" + Messages.get(lang, prefix + "heading") + "</h2><p>"
+                + Messages.get(lang, prefix + "body") + "</p><p><a href='" + safeLink + "' style='" + BUTTON_STYLE + "'>"
+                + Messages.get(lang, prefix + "cta") + "</a></p><p style='word-break:break-all;font-size:12px;'>"
+                + safeLink + "</p><p>" + Messages.get(lang, prefix + "footer") + "</p></div>";
+        return new RenderedEmail(subject, html);
+    }
+
     private static String topic(String lang, Map<String, String> p) {
         return esc(p.getOrDefault("topic", Messages.get(lang, "email.default.topic")));
     }

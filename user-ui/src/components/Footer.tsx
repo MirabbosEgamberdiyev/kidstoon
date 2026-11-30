@@ -29,7 +29,7 @@ export const Footer: React.FC = () => {
             <div className="flex items-center gap-3 pt-2">
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 text-xs font-semibold">
                 <ShieldCheck className="w-4 h-4" />
-                <span>COPPA & Made For Kids Compliant</span>
+                <span>{t('footer_coppa')}</span>
               </div>
             </div>
           </div>
@@ -123,7 +123,7 @@ export const Footer: React.FC = () => {
                   rel="noopener noreferrer"
                   className="hover:text-white transition-colors flex items-center gap-1"
                 >
-                  <span>Telegram Support</span>
+                  <span>{t('footer_telegram')}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </li>

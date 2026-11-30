@@ -5,6 +5,8 @@ interface I18nContextType {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: keyof typeof translations['uz']) => string;
+  /** Localized credit unit for a number, with Russian plural rules. */
+  creditUnit: (n: number) => string;
 }
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
@@ -35,8 +37,20 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return dict[key] || translations.uz[key] || String(key);
   };
 
+  const creditUnit = (n: number): string => {
+    const abs = Math.abs(Math.trunc(n));
+    if (locale === 'ru') {
+      const m10 = abs % 10;
+      const m100 = abs % 100;
+      if (m10 === 1 && m100 !== 11) return t('unit_credit_one');
+      if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return t('unit_credit_few');
+      return t('unit_credit_many');
+    }
+    return abs === 1 ? t('unit_credit_one') : t('unit_credit_many');
+  };
+
   return (
-    <I18nContext.Provider value={{ locale, setLocale, t }}>
+    <I18nContext.Provider value={{ locale, setLocale, t, creditUnit }}>
       {children}
     </I18nContext.Provider>
   );

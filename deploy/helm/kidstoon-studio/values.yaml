@@ -145,6 +145,13 @@ config:
   budgetPerMonthUsd: "1000.00"
   youtubeDailyQuotaLimit: 10000
   antiDuplicationGuard: true
+  # Reverse proxies whose X-Forwarded-For is trusted for rate-limit client IP resolution (comma-separated CIDRs).
+  # Must cover the ingress/nginx pod network; keep as narrow as your cluster allows.
+  publicBaseUrl: "https://app.kidstoon.uz"
+  mailEnabled: true
+  smtpHost: "smtp.kidstoon.uz"
+  smtpPort: 587
+  trustedProxyCidrs: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fe80::/10,fc00::/7"
 
 # Sensitive Secrets — MUST be supplied via ExternalSecrets or CI/CD --set (no default literals)
 secrets:

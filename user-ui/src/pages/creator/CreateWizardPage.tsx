@@ -37,7 +37,7 @@ const PUBLISH_MODE_MAP: Record<UiPublishMode, PublishMode> = {
 
 export const CreateWizardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, creditUnit } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -223,7 +223,7 @@ export const CreateWizardPage: React.FC = () => {
             <div className="text-right">
               <span className="text-xs font-bold text-slate-400">{t('wiz_est_cost')}</span>
               <div className="text-lg font-black text-indigo-600 dark:text-indigo-400">
-                {quotedCredits} {t('wiz_credits')}
+                {quotedCredits} {creditUnit(Number(quotedCredits))}
               </div>
             </div>
           </div>
@@ -533,7 +533,7 @@ export const CreateWizardPage: React.FC = () => {
                 </div>
                 <div className="p-3.5 flex justify-between bg-indigo-50/50 dark:bg-indigo-950/40">
                   <span className="font-bold text-indigo-700 dark:text-indigo-300">{t('wiz_sum_credits')}</span>
-                  <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{quotedCredits} {t('wiz_credits')}</span>
+                  <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{quotedCredits} {creditUnit(Number(quotedCredits))}</span>
                 </div>
               </div>
 

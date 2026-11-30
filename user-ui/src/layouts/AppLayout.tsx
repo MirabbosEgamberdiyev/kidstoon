@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
@@ -26,14 +26,32 @@ import {
 } from 'lucide-react';
 import { useAuth, TenantDto } from '../context/AuthContext';
 import { useTranslation } from '../i18n';
+import { apiClient } from '../api/client';
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, activeTenant, availableTenants, switchTenant, logout } = useAuth();
-  const { t } = useTranslation();
+  const { t, creditUnit } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiClient<{ balance: number }>('/billing/balance')
+      .then((res) => {
+        if (!cancelled) setCreditBalance(res.balance);
+      })
+      .catch(() => {
+        if (!cancelled) setCreditBalance(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const balanceText = creditBalance === null ? '—' : `${creditBalance} ${creditUnit(creditBalance)}`;
   const [tenantDropdownOpen, setTenantDropdownOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -84,7 +102,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             to="/app/billing"
             className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-bold text-xs"
           >
-            ⚡ 300 {t('misc_credit_unit')}
+            ⚡ {balanceText}
           </Link>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -113,7 +131,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                   KidsToon
                 </span>
                 <span className="text-[9px] uppercase font-bold tracking-widest text-slate-400 -mt-1">
-                  Studio Creator
+                  {t('app_studio_creator')}
                 </span>
               </div>
             </Link>
@@ -219,7 +237,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
               <span>{t('misc_balance')}</span>
               <span className="text-indigo-600 dark:text-indigo-400 font-black">
-                300 {t('misc_credit_unit')}
+                {balanceText}
               </span>
             </div>
             <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
@@ -258,9 +276,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold text-slate-400">
               KidsToon Studio v2.0
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
-              Production Active
             </span>
           </div>
 

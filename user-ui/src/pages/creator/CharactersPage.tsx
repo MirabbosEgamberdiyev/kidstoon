@@ -5,6 +5,9 @@ import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
 import { CharacterResponse, SeriesResponse } from '../../types/api';
 
+/** Stored (data) name for the implicit series; intentionally not localized. */
+const DEFAULT_SERIES_NAME = 'Asosiy Seriya';
+
 export const CharactersPage: React.FC = () => {
   const { t } = useTranslation();
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
@@ -56,7 +59,7 @@ export const CharactersPage: React.FC = () => {
         const createdSeries = await apiClient<SeriesResponse>('/series', {
           method: 'POST',
           body: JSON.stringify({
-            name: newSeriesName.trim() || t('chars_default_series'),
+            name: newSeriesName.trim() || DEFAULT_SERIES_NAME,
             description: 'Default animation series',
           }),
         });

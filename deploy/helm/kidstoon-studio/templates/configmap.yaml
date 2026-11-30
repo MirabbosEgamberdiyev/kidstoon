@@ -24,3 +24,8 @@ data:
   BUDGET_PER_MONTH_USD: {{ .Values.config.budgetPerMonthUsd | quote }}
   YOUTUBE_DAILY_QUOTA_LIMIT: {{ .Values.config.youtubeDailyQuotaLimit | quote }}
   YOUTUBE_ANTI_DUPLICATION_GUARD: {{ .Values.config.antiDuplicationGuard | quote }}
+  KIDSTOON_PUBLIC_BASE_URL: {{ .Values.config.publicBaseUrl | quote }}
+  KIDSTOON_MAIL_ENABLED: {{ .Values.config.mailEnabled | quote }}
+  SPRING_MAIL_HOST: {{ .Values.config.smtpHost | quote }}
+  SPRING_MAIL_PORT: {{ .Values.config.smtpPort | quote }}
+  KIDSTOON_SECURITY_TRUSTED_PROXY_CIDRS: {{ .Values.config.trustedProxyCidrs | quote }}

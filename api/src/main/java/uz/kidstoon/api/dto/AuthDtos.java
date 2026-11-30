@@ -163,6 +163,36 @@ public class AuthDtos {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
+    public static class ForgotPasswordRequest {
+        @NotBlank(message = "{validation.email.required}")
+        @Email(message = "{validation.email.invalid}")
+        private String email;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ResetPasswordRequest {
+        @NotBlank(message = "{validation.token.required}")
+        private String token;
+
+        @NotBlank(message = "{validation.password.required}")
+        @Size(min = 8, message = "{validation.password.size}")
+        private String newPassword;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VerifyEmailRequest {
+        @NotBlank(message = "{validation.token.required}")
+        private String token;
+    }
+
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class RefreshTokenRequest {
         @NotBlank
         private String refreshToken;

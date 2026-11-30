@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MailCheck, CheckCircle2, ArrowRight, RefreshCw, AlertCircle } from 'lucide-react';
 import { apiClient } from '../../api/client';
@@ -11,6 +11,16 @@ export const VerifyEmailPage: React.FC = () => {
   const [resending, setResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tokenStatus, setTokenStatus] = useState<'idle' | 'checking' | 'ok' | 'fail'>(token ? 'checking' : 'idle');
+  const verifiedRef = useRef(false);
+
+  useEffect(() => {
+    if (!token || verifiedRef.current) return;
+    verifiedRef.current = true;
+    apiClient('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) })
+      .then(() => setTokenStatus('ok'))
+      .catch(() => setTokenStatus('fail'));
+  }, [token]);
 
   const handleResend = async () => {
     setResending(true);
@@ -34,10 +44,10 @@ export const VerifyEmailPage: React.FC = () => {
 
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none space-y-4">
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-            {t('verify_title')}
+            {tokenStatus === 'ok' ? t('verify_token_ok_title') : tokenStatus === 'fail' ? t('verify_token_fail_title') : t('verify_title')}
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            {t('verify_desc')}
+            {tokenStatus === 'checking' ? t('verify_token_checking') : tokenStatus === 'ok' ? t('verify_token_ok_desc') : tokenStatus === 'fail' ? t('verify_token_fail_desc') : t('verify_desc')}
           </p>
 
           {resendSuccess && (

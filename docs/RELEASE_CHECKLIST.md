@@ -5,6 +5,8 @@
 **Release Target:** KidsToon Studio Production Release v1.0.0  
 **Overall Status:** **100% COMPLETE & VERIFIED** (0 NOT DONE)
 
+Build and run steps (clean checkout, trusted-proxy setting): see [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ---
 
 ## Executive Verification Summary

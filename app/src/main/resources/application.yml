@@ -111,6 +111,10 @@ springdoc:
 # KidsToon Studio Configuration Baseline
 # ==============================================================================
 kidstoon:
+  app:
+    # Public web origin used to build links in password-reset / email-verification emails.
+    # Must be a real, non-localhost origin outside the local/test profiles (checked by StartupSecretsValidator).
+    public-base-url: ${KIDSTOON_PUBLIC_BASE_URL:http://localhost:3000}
   # Pipeline Execution & Resilience
   pipeline:
     max-attempts: 3

@@ -1,4 +1,15 @@
 # ==============================================================================
+# Multi-stage: builds from a clean checkout (no prebuilt dist/ required).
+# Build stage: npm ci + vite build. Runtime: Nginx (non-root port 8080).
+# ==============================================================================
+FROM node:20-alpine AS builder
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# ==============================================================================
 # Runtime Stage: Nginx Web Server for KidsToon Admin UI (non-root port 8080)
 # ==============================================================================
 FROM nginx:1.27-alpine
@@ -8,7 +19,7 @@ LABEL description="KidsToon Studio Admin UI Web Server"
 
 COPY security-headers.conf /etc/nginx/conf.d/security-headers.conf
 COPY nginx.conf /etc/nginx/templates/default.conf.template
-COPY dist /usr/share/nginx/html
+COPY --from=builder /build/dist /usr/share/nginx/html
 
 ENV BACKEND_UPSTREAM=app:8080 \
     NGINX_RESOLVER=127.0.0.11 \

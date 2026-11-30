@@ -92,17 +92,6 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Download Built Artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: '*'
-          merge-multiple: true
-
-      - name: Stage Artifacts for Dockerfiles
-        run: |
-          mkdir -p app/target user-ui/dist admin-ui/dist
-          mv app-1.0.0-SNAPSHOT.jar app/target/
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

@@ -15,7 +15,7 @@ import { Footer } from '../../components/Footer';
 import { useTranslation } from '../../i18n';
 
 export const PricingPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, creditUnit } = useTranslation();
   const [currency, setCurrency] = useState<'UZS' | 'USD'>('UZS');
   const [isAnnual, setIsAnnual] = useState<boolean>(false);
   const [videoCount, setVideoCount] = useState<number>(10);
@@ -311,7 +311,7 @@ export const PricingPage: React.FC = () => {
             <div className="p-6 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {t('misc_price_calc_credits')}{creditsNeeded} {t('misc_credit_unit')}
+                  {t('misc_price_calc_credits')}{creditsNeeded} {creditUnit(Number(creditsNeeded))}
                 </div>
                 <div className="text-lg font-bold text-slate-900 dark:text-white">
                   {t('misc_price_calc_recommended')}{' '}

@@ -83,9 +83,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Build UI Dist & Container Image
+      - name: Build Container Image (multi-stage, builds UI from source)
         run: |
-          (cd ${{ matrix.service }} && npm ci && npm run build)
           docker build -t kidstoon-${{ matrix.service }}:scan ${{ matrix.service }}
 
       - name: Scan Image with Trivy (Blocking on HIGH/CRITICAL)

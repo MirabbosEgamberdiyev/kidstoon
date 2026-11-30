@@ -20,6 +20,7 @@ import uz.kidstoon.common.error.KidsToonException;
 import uz.kidstoon.domain.entity.Membership;
 import uz.kidstoon.domain.entity.Tenant;
 import uz.kidstoon.domain.entity.UserAccount;
+import uz.kidstoon.domain.entity.UserAuthToken;
 import uz.kidstoon.domain.repository.MembershipRepository;
 import uz.kidstoon.domain.repository.TenantRepository;
 import uz.kidstoon.domain.repository.UserAccountRepository;
@@ -46,6 +47,9 @@ public class AuthService {
     private final LoginAttemptService loginAttemptService;
     private final EnvelopeEncryptionService encryptionService;
     private final MfaAttemptService mfaAttemptService;
+    private final AccountTokenService accountTokenService;
+    private final AccountMailService accountMailService;
+    private static final int MIN_PASSWORD_LENGTH = 8;
     private volatile String dummyPasswordHash;
 
     @Transactional
@@ -99,6 +103,9 @@ public class AuthService {
                 .role(TenantRole.OWNER)
                 .build();
         membershipRepository.save(membership);
+
+        // 3b. Ask the creator to confirm their email address (best-effort, async delivery)
+        sendVerificationIfNeeded(user);
 
         // 4. Issue credentials
         String accessToken = tokenProvider.generateToken(user, tenant.getId(), TenantRole.OWNER);
@@ -327,6 +334,77 @@ public class AuthService {
         user.setPendingMfaSecret(null);
         user.setPendingRecoveryCodes(new ArrayList<>());
         userRepository.save(user);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Password reset & email verification (single-use hashed tokens; see AccountTokenService)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Always completes silently, whether or not the email belongs to an account (anti-enumeration);
+     * the controller returns an identical response in every case.
+     */
+    @Transactional
+    public void forgotPassword(String email) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        Optional<UserAccount> userOpt = userRepository.findByEmailIgnoreCase(email.trim());
+        if (userOpt.isEmpty()) {
+            return;
+        }
+        UserAccount user = userOpt.get();
+        if (user.getStatus() != UserAccountStatus.ACTIVE
+                || accountTokenService.isInCooldown(user, UserAuthToken.Purpose.PASSWORD_RESET)) {
+            return;
+        }
+        String raw = accountTokenService.issue(user, UserAuthToken.Purpose.PASSWORD_RESET);
+        accountMailService.sendPasswordReset(user, raw);
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String newPassword = request.getNewPassword();
+        if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
+            throw KidsToonException.localized(ErrorCode.VALIDATION_FAILED, "validation.password.size", MIN_PASSWORD_LENGTH);
+        }
+        UserAccount user = accountTokenService.redeem(request.getToken(), UserAuthToken.Purpose.PASSWORD_RESET)
+                .orElseThrow(() -> KidsToonException.localized(ErrorCode.VALIDATION_FAILED, "error.auth.tokenInvalid"));
+        if (user.getStatus() != UserAccountStatus.ACTIVE) {
+            throw KidsToonException.localized(ErrorCode.VALIDATION_FAILED, "error.auth.tokenInvalid");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        userRepository.save(user);
+        refreshTokenService.revokeAllUserSessions(user.getId());
+        log.info("Password reset completed for user {}", user.getId());
+    }
+
+    @Transactional
+    public void verifyEmail(String rawToken) {
+        UserAccount user = accountTokenService.redeem(rawToken, UserAuthToken.Purpose.EMAIL_VERIFICATION)
+                .orElseThrow(() -> KidsToonException.localized(ErrorCode.VALIDATION_FAILED, "error.auth.tokenInvalid"));
+        if (!user.isEmailVerified()) {
+            user.setEmailVerified(true);
+            userRepository.save(user);
+        }
+    }
+
+    /** No-op when the email is already verified or a token was just sent; never reveals either state. */
+    @Transactional
+    public void resendVerification(UUID userId) {
+        UserAccount user = userRepository.findById(userId)
+                .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
+        sendVerificationIfNeeded(user);
+    }
+
+    private void sendVerificationIfNeeded(UserAccount user) {
+        if (user.isEmailVerified() || accountTokenService.isInCooldown(user, UserAuthToken.Purpose.EMAIL_VERIFICATION)) {
+            return;
+        }
+        String raw = accountTokenService.issue(user, UserAuthToken.Purpose.EMAIL_VERIFICATION);
+        accountMailService.sendEmailVerification(user, raw);
     }
 
     @Transactional

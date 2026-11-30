@@ -1,15 +1,23 @@
 # ==============================================================================
-# KidsToon Studio — Docker Ignore
+# KidsToon Studio — Docker Ignore (repo-root context for the Java images)
 # ==============================================================================
-
 **/.git
 **/.gitignore
 **/.gitattributes
+**/.github
 **/node_modules
-**/.env*
+**/dist
+**/target
+**/.env
+**/.env.*
 **/*.log
 **/.idea
 **/.vscode
-**/README.md
-**/docs
 **/test-reports
+**/coverage
+user-ui
+admin-ui
+docs
+deploy/helm
+deploy/k8s
+deploy/load-tests

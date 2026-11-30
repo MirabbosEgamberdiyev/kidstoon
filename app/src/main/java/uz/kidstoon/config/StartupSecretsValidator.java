@@ -103,6 +103,9 @@ public class StartupSecretsValidator {
     @Value("${kidstoon.telegram.bot-token:}")
     private String telegramBotToken;
 
+    @Value("${kidstoon.app.public-base-url:}")
+    private String publicBaseUrl;
+
     @Value("${kidstoon.telegram.enabled:false}")
     private boolean telegramEnabled;
 
@@ -126,6 +129,7 @@ public class StartupSecretsValidator {
         if (!isLocal) {
             validateSecret("kidstoon.security.jwt-secret", jwtSecret, 32);
             validateSecret("kidstoon.security.token-encryption-key", tokenEncryptionKey, 32);
+            validatePublicBaseUrl();
             validateSecret("spring.datasource.password", datasourcePassword, 8);
             validateSecret("spring.rabbitmq.password", rabbitmqPassword, 8);
             validateSecret("kidstoon.storage.access-key", storageAccessKey, 4);
@@ -157,6 +161,22 @@ public class StartupSecretsValidator {
         }
 
         log.info("Startup secrets validation passed successfully.");
+    }
+
+    /** Links in password-reset / verification emails must point at the real public origin, never localhost. */
+    private void validatePublicBaseUrl() {
+        if (publicBaseUrl == null) {
+            return;
+        }
+        String normalized = publicBaseUrl.trim().toLowerCase();
+        if (normalized.isEmpty()
+                || !(normalized.startsWith("https://") || normalized.startsWith("http://"))
+                || normalized.contains("localhost")
+                || normalized.contains("127.0.0.1")
+                || normalized.contains("[::1]")) {
+            throw new IllegalStateException(
+                    "Startup validation failure: 'kidstoon.app.public-base-url' (KIDSTOON_PUBLIC_BASE_URL) must be a non-localhost http(s) origin outside local/test profiles.");
+        }
     }
 
     private void validateSecret(String name, String value, int minLength) {

@@ -25,7 +25,7 @@ const LOCALE_TAGS: Record<string, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-
 
 export const BillingPage: React.FC = () => {
   const { activeTenant } = useAuth();
-  const { t, locale } = useTranslation();
+  const { t, locale, creditUnit } = useTranslation();
   const localeTag = LOCALE_TAGS[locale] || locale;
   const [balance, setBalance] = useState<CreditBalanceResponse | null>(null);
   const [ledger, setLedger] = useState<CreditLedgerResponse[]>([]);
@@ -156,7 +156,7 @@ export const BillingPage: React.FC = () => {
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{t('bill_balance')}</div>
             <div className="text-3xl sm:text-4xl font-black text-indigo-600 dark:text-indigo-400">
-              {loading ? '—' : `${balance?.balance ?? 0} ${t('bill_credits_unit')}`}
+              {loading ? '—' : `${balance?.balance ?? 0} ${creditUnit(balance?.balance ?? 0)}`}
             </div>
             <div className="text-xs text-slate-500">
               {t('bill_lifetime_granted')}: {balance?.lifetimeGranted ?? 0} • {t('bill_lifetime_spent')}: {balance?.lifetimeSpent ?? 0}
@@ -197,7 +197,7 @@ export const BillingPage: React.FC = () => {
                 <div className="font-bold text-indigo-600">{p.monthlyPriceUzs.toLocaleString(localeTag)} UZS / {t('bill_per_month')}</div>
                 <div className="text-slate-500 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>{t('bill_monthly_credits')} {p.monthlyCredits} {t('bill_credits_unit')}</span>
+                  <span>{t('bill_monthly_credits')} {p.monthlyCredits} {creditUnit(p.monthlyCredits)}</span>
                 </div>
                 <button
                   type="button"
@@ -236,7 +236,7 @@ export const BillingPage: React.FC = () => {
                   </div>
                   <div className="text-right">
                     <div className={`font-black ${tx.delta >= 0 ? 'text-emerald-500' : 'text-slate-600 dark:text-slate-400'}`}>
-                      {tx.delta >= 0 ? `+${tx.delta}` : tx.delta} {t('bill_credits_unit')}
+                      {tx.delta >= 0 ? `+${tx.delta}` : tx.delta} {creditUnit(tx.delta)}
                     </div>
                     <div className="text-slate-400 text-[11px]">{t('bill_balance_after')}: {tx.balanceAfter}</div>
                   </div>
@@ -263,7 +263,7 @@ export const BillingPage: React.FC = () => {
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <span>{pk.credits} {t('bill_credits_unit')}</span>
+                    <span>{pk.credits} {creditUnit(pk.credits)}</span>
                     <span>{pk.priceUZS}</span>
                   </button>
                 ))}

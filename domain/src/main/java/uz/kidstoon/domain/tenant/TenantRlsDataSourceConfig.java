@@ -107,6 +107,15 @@ public class TenantRlsDataSourceConfig {
                     ps.execute();
                 }
             }
+
+            if (ctx != null && ctx.getUserId() != null) {
+                // Lets refresh_token RLS grant a user access to their own sessions across tenants.
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "SELECT set_config('app.current_user_id', ?, true)")) {
+                    ps.setString(1, ctx.getUserId().toString());
+                    ps.execute();
+                }
+            }
         }
 
         private void resetRlsSettings(Connection connection) {
@@ -116,7 +125,7 @@ public class TenantRlsDataSourceConfig {
                 }
                 if (connection.getAutoCommit()) {
                     try (Statement st = connection.createStatement()) {
-                        st.execute("RESET ROLE; RESET app.current_tenant_id; RESET app.is_staff;");
+                        st.execute("RESET ROLE; RESET app.current_tenant_id; RESET app.is_staff; RESET app.current_user_id;");
                     }
                 }
             } catch (SQLException ex) {

@@ -149,6 +149,45 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "All active sessions revoked"));
     }
 
+    private static final Map<String, String> ACCEPTED = Map.of("message", "accepted");
+
+    @Operation(summary = "Request a password reset email",
+            description = "Always returns the same 200 response whether or not the email is registered (anti-enumeration)")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request.getEmail());
+        return ResponseEntity.ok(ACCEPTED);
+    }
+
+    @Operation(summary = "Reset password with an emailed single-use token",
+            description = "Sets a new password, resets lockout counters and revokes every refresh token of the user")
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletResponse servletResponse
+    ) {
+        authService.resetPassword(request);
+        servletResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.clearUserRefreshCookie().toString());
+        return ResponseEntity.ok(Map.of("message", "Password updated"));
+    }
+
+    @Operation(summary = "Confirm email address with an emailed single-use token")
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, String>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.getToken());
+        return ResponseEntity.ok(Map.of("message", "Email verified"));
+    }
+
+    @Operation(summary = "Resend the email verification message", description = "Requires authentication")
+    @PostMapping("/verify-email/resend")
+    @PreAuthorize(AuthExpressions.USER_SELF)
+    public ResponseEntity<Map<String, String>> resendVerification() {
+        UUID userId = TenantContextHolder.getContext().map(TenantContext::getUserId)
+                .orElseThrow(() -> new IllegalStateException("Authenticated user required"));
+        authService.resendVerification(userId);
+        return ResponseEntity.ok(ACCEPTED);
+    }
+
     private void attachRefreshCookieAndSanitize(LoginResponse response, HttpServletResponse servletResponse) {
         if (response != null && response.getRefreshToken() != null && !response.getRefreshToken().isBlank()) {
             servletResponse.addHeader(
