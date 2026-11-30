@@ -2,6 +2,8 @@ export const layout = {
   uz: {
     'layout.operatorBackoffice': 'KidsToon Studio operatorlar paneli',
     'layout.portal': 'Xodimlar portali',
+    'layout.openMenu': 'Menyuni ochish',
+    'layout.closeMenu': 'Menyuni yopish',
     'layout.engineVersion': 'KidsToon Engine v1.0.0-PROD',
     'layout.validating': 'Xodim sessiyasi tekshirilmoqda...',
     'layout.clock': 'Toshkent {time}',
@@ -39,6 +41,8 @@ export const layout = {
   ru: {
     'layout.operatorBackoffice': 'Панель оператора KidsToon Studio',
     'layout.portal': 'Портал сотрудников',
+    'layout.openMenu': 'Открыть меню',
+    'layout.closeMenu': 'Закрыть меню',
     'layout.engineVersion': 'KidsToon Engine v1.0.0-PROD',
     'layout.validating': 'Проверка сессии сотрудника...',
     'layout.clock': 'Ташкент {time}',
@@ -76,6 +80,8 @@ export const layout = {
   en: {
     'layout.operatorBackoffice': 'KidsToon Studio Operator Backoffice',
     'layout.portal': 'Staff Portal',
+    'layout.openMenu': 'Open menu',
+    'layout.closeMenu': 'Close menu',
     'layout.engineVersion': 'KidsToon Engine v1.0.0-PROD',
     'layout.validating': 'Validating staff session...',
     'layout.clock': 'Tashkent {time}',

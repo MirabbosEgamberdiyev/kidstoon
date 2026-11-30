@@ -41,7 +41,7 @@ public class SecurityConfig {
     private final RateLimitingFilter rateLimitingFilter;
     private final uz.kidstoon.api.security.JwtTokenProvider jwtTokenProvider;
 
-    @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}")
+    @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:3001,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}")
     private String allowedOrigins;
 
     @Bean

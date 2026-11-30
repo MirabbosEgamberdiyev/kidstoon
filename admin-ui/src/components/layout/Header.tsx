@@ -1,11 +1,15 @@
 import React from 'react';
 import { useStaffAuth } from '../../context/StaffAuthContext';
-import { LogOut, Shield, User, Clock } from 'lucide-react';
+import { LogOut, Shield, User, Clock, Menu } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  onMenuClick: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { staff, logout } = useStaffAuth();
   const { t, formatTime } = useTranslation();
 
@@ -25,9 +29,17 @@ export const Header: React.FC = () => {
   };
 
   return (
-    <header className="h-16 border-b border-slate-800 bg-slate-900/60 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
-      <div className="flex items-center space-x-3">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded">
+    <header className="h-16 border-b border-slate-800 bg-slate-900/60 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+      <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          aria-label={t('layout.openMenu')}
+          className="lg:hidden inline-flex items-center justify-center w-11 h-11 -ml-1 rounded-lg text-slate-300 hover:bg-slate-800 shrink-0"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+        <span className="hidden sm:inline text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded truncate">
           {t('layout.operatorBackoffice')}
         </span>
       </div>

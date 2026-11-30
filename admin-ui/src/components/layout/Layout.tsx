@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useStaffAuth } from '../../context/StaffAuthContext';
 import { Sidebar } from './Sidebar';
@@ -9,6 +9,7 @@ import { useTranslation } from '../../i18n';
 export const Layout: React.FC = () => {
   const { isAuthenticated, isLoading } = useStaffAuth();
   const { t } = useTranslation();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -29,10 +30,10 @@ export const Layout: React.FC = () => {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
       <ImpersonationBanner />
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
+        <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
         <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-          <Header />
-          <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          <Header onMenuClick={() => setMenuOpen(true)} />
+          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
             <Outlet />
           </main>
         </div>

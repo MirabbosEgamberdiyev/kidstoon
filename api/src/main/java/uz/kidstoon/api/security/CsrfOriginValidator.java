@@ -22,7 +22,7 @@ public class CsrfOriginValidator {
     private final Set<String> allowedOrigins;
 
     public CsrfOriginValidator(
-            @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}") String originsCsv
+            @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:3001,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}") String originsCsv
     ) {
         this.allowedOrigins = Arrays.stream(originsCsv.split(","))
                 .map(String::trim)
