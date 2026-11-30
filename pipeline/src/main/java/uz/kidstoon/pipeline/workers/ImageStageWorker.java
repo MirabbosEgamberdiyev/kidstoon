@@ -235,6 +235,7 @@ public class ImageStageWorker {
                             .previousStatus(JobStatus.MUSIC_READY)
                             .newStatus(JobStatus.IMAGES_READY)
                             .message("Barcha sahnalar rasmlari tayyorlandi")
+                            .messageCode("job.images.ready")
                             .progressPercent(60)
                             .build()
             );

@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, KeyRound, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
+import { useTranslation } from '../../i18n';
 
 export const MfaChallengePage: React.FC = () => {
+  const { t } = useTranslation();
   const { mfaPending, verifyMfa, cancelMfa } = useAuth();
   const navigate = useNavigate();
 
@@ -34,9 +36,9 @@ export const MfaChallengePage: React.FC = () => {
       navigate('/app', { replace: true });
     } catch (err: any) {
       if (err instanceof ApiError) {
-        setError(err.message || 'Tasdiqlash kodi noto‘g‘ri yoki muddati o‘tgan');
+        setError(err.message || t('mfa_err_code'));
       } else {
-        setError('Tekshirishda xatolik yuz berdi');
+        setError(t('mfa_err_generic'));
       }
     } finally {
       setLoading(false);
@@ -114,10 +116,10 @@ export const MfaChallengePage: React.FC = () => {
               className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
-                <span>Tekshirilmoqda...</span>
+                <span>{t('mfa_loading')}</span>
               ) : (
                 <>
-                  <span>Tasdiqlash va kirish</span>
+                  <span>{t('mfa_submit')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -133,7 +135,7 @@ export const MfaChallengePage: React.FC = () => {
               }}
               className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
-              {useRecovery ? "Authenticator kodini kiritish" : "Zaxira kodi orqali kirish"}
+              {useRecovery ? t('mfa_use_authenticator') : t('mfa_use_recovery')}
             </button>
 
             <button
@@ -142,7 +144,7 @@ export const MfaChallengePage: React.FC = () => {
               className="flex items-center gap-1 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Bekor qilish</span>
+              <span>{t('mfa_cancel')}</span>
             </button>
           </div>
         </div>

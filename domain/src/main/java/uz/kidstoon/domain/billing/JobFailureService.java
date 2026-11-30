@@ -133,6 +133,7 @@ public class JobFailureService {
                             .previousStatus(previousStatus)
                             .newStatus(JobStatus.FAILED)
                             .message(reason != null ? reason : "Video yaratishda xatolik yuz berdi")
+                            .messageCode(reason != null ? null : "job.failed.default")
                             .progressPercent(0)
                             .build()
             );

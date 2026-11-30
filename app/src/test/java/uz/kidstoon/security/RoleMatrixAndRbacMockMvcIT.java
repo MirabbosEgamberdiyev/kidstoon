@@ -289,10 +289,10 @@ class RoleMatrixAndRbacMockMvcIT {
         assertThat(healthRes.getResponse().getContentAsString()).doesNotContain("components");
 
         mockMvc.perform(get("/actuator/prometheus"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/v3/api-docs"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/actuator/metrics")
                         .header("Authorization", "Bearer " + supportToken))

@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { SystemSettings } from '../types';
 import { Settings, Save, Shield, Clock, HardDrive, CheckCircle2 } from 'lucide-react';
+import { useTranslation } from '../i18n';
 
 export const SystemSettingsPage: React.FC = () => {
+  const { t } = useTranslation();
   const [settings, setSettings] = useState<SystemSettings>({
     maxJobDurationMinutes: 30,
     autoCleanupDays: 14,
@@ -62,9 +64,9 @@ export const SystemSettingsPage: React.FC = () => {
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">System Configuration &amp; Policies</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('settings.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Global execution limits, storage purge thresholds, and staff operator network security.
+            {t('settings.subtitle')}
           </p>
         </div>
       </div>
@@ -72,7 +74,7 @@ export const SystemSettingsPage: React.FC = () => {
       {successMsg && (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center space-x-2">
           <CheckCircle2 className="w-4 h-4" />
-          <span>System configuration successfully updated and propagated.</span>
+          <span>{t('settings.success')}</span>
         </div>
       )}
 
@@ -81,13 +83,13 @@ export const SystemSettingsPage: React.FC = () => {
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
           <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
             <Clock className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-base font-semibold text-white">Pipeline Execution &amp; Rate Limits</h2>
+            <h2 className="text-base font-semibold text-white">{t('settings.pipeline.title')}</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                Max Pipeline Job Duration (Minutes)
+                {t('settings.pipeline.maxDuration')}
               </label>
               <input
                 type="number"
@@ -100,12 +102,12 @@ export const SystemSettingsPage: React.FC = () => {
                 }
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
               />
-              <span className="text-[11px] text-slate-500">Jobs exceeding this time fail to DLQ</span>
+              <span className="text-[11px] text-slate-500">{t('settings.pipeline.maxDurationHint')}</span>
             </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                API Rate Limit (Req / Min / Tenant)
+                {t('settings.pipeline.rateLimit')}
               </label>
               <input
                 type="number"
@@ -118,7 +120,7 @@ export const SystemSettingsPage: React.FC = () => {
                 }
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
               />
-              <span className="text-[11px] text-slate-500">Enforced by Redis Bucket4j rate limiter</span>
+              <span className="text-[11px] text-slate-500">{t('settings.pipeline.rateLimitHint')}</span>
             </div>
           </div>
         </div>
@@ -127,13 +129,13 @@ export const SystemSettingsPage: React.FC = () => {
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
           <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
             <HardDrive className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-base font-semibold text-white">Storage Purge &amp; Retention Thresholds</h2>
+            <h2 className="text-base font-semibold text-white">{t('settings.storage.title')}</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                Intermediate Assets Retention (Days)
+                {t('settings.storage.assets')}
               </label>
               <input
                 type="number"
@@ -146,12 +148,12 @@ export const SystemSettingsPage: React.FC = () => {
                 }
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
               />
-              <span className="text-[11px] text-slate-500">Raw generated images &amp; audio clips</span>
+              <span className="text-[11px] text-slate-500">{t('settings.storage.assetsHint')}</span>
             </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                Audit Log Retention (Days)
+                {t('settings.storage.logs')}
               </label>
               <input
                 type="number"
@@ -164,7 +166,7 @@ export const SystemSettingsPage: React.FC = () => {
                 }
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
               />
-              <span className="text-[11px] text-slate-500">Compliance minimum is 90 days</span>
+              <span className="text-[11px] text-slate-500">{t('settings.storage.logsHint')}</span>
             </div>
           </div>
         </div>
@@ -173,7 +175,7 @@ export const SystemSettingsPage: React.FC = () => {
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
           <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
             <Shield className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-base font-semibold text-white">Staff Portal Network Boundary</h2>
+            <h2 className="text-base font-semibold text-white">{t('settings.network.title')}</h2>
           </div>
 
           <div className="space-y-4">
@@ -188,10 +190,10 @@ export const SystemSettingsPage: React.FC = () => {
               />
               <div>
                 <span className="text-sm font-semibold text-white">
-                  Enforce Staff Operator IP Allow-List
+                  {t('settings.network.enforce')}
                 </span>
                 <p className="text-xs text-slate-400">
-                  Reject staff logins originating outside designated corporate CIDR blocks or VPN gateways.
+                  {t('settings.network.enforceHint')}
                 </p>
               </div>
             </label>
@@ -199,7 +201,7 @@ export const SystemSettingsPage: React.FC = () => {
             {settings.allowStaffIpWhitelistOnly && (
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                  Allowed IP Addresses / Subnets (Comma-separated)
+                  {t('settings.network.ips')}
                 </label>
                 <input
                   type="text"
@@ -220,7 +222,7 @@ export const SystemSettingsPage: React.FC = () => {
             className="flex items-center space-x-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition disabled:opacity-50 shadow-lg shadow-indigo-600/20"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? 'Saving Settings...' : 'Save Configuration'}</span>
+            <span>{isSaving ? t('settings.saving') : t('settings.save')}</span>
           </button>
         </div>
       </form>

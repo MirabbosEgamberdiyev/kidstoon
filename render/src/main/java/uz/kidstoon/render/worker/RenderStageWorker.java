@@ -438,6 +438,7 @@ public class RenderStageWorker {
                             .previousStatus(JobStatus.CLIPS_READY)
                             .newStatus(nextStatus)
                             .message(nextStatus == JobStatus.AWAITING_APPROVAL ? "Video tayyor. Inson tasdig'i kutilmoqda" : "Video tayyor. YouTube ga yuklanmoqda")
+                            .messageCode(nextStatus == JobStatus.AWAITING_APPROVAL ? "job.render.awaitingApproval" : "job.render.uploading")
                             .progressPercent(nextStatus == JobStatus.AWAITING_APPROVAL ? 90 : 92)
                             .build()
             );

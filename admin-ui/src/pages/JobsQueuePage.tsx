@@ -1,9 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { VideoJob, JobStageRun, JobStatus } from '../types';
+import { useTranslation } from '../i18n';
+import type { TranslationKey } from '../i18n/translations';
 import { Film, AlertOctagon, RotateCw, XCircle, Search, CheckCircle2, Clock, X } from 'lucide-react';
 
+const STATUS_KEYS: Record<string, TranslationKey> = {
+  PENDING: 'jobs.status.PENDING',
+  RENDERED: 'jobs.status.RENDERED',
+  COMPLETED: 'jobs.status.COMPLETED',
+  FAILED: 'jobs.status.FAILED',
+  CANCELLED: 'jobs.status.CANCELLED',
+};
+
 export const JobsQueuePage: React.FC = () => {
+  const { t, formatTime } = useTranslation();
+  const statusLabel = (s: string) => (STATUS_KEYS[s] ? t(STATUS_KEYS[s]) : s);
   const [activeTab, setActiveTab] = useState<'QUEUE' | 'DLQ'>('QUEUE');
   const [jobs, setJobs] = useState<VideoJob[]>([]);
   const [dlqRuns, setDlqRuns] = useState<JobStageRun[]>([]);
@@ -69,9 +81,9 @@ export const JobsQueuePage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Global Jobs &amp; DLQ Inspector</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('jobs.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Watchdog pipeline execution, handle stuck jobs, and manually re-enqueue failed stages.
+            {t('jobs.subtitle')}
           </p>
         </div>
 
@@ -85,7 +97,7 @@ export const JobsQueuePage: React.FC = () => {
             }`}
           >
             <Film className="w-3.5 h-3.5" />
-            <span>Global Queue</span>
+            <span>{t('jobs.tab.queue')}</span>
           </button>
           <button
             onClick={() => setActiveTab('DLQ')}
@@ -96,7 +108,7 @@ export const JobsQueuePage: React.FC = () => {
             }`}
           >
             <AlertOctagon className="w-3.5 h-3.5" />
-            <span>Dead Letter Queue ({dlqRuns.length})</span>
+            <span>{t('jobs.tab.dlq', { count: dlqRuns.length })}</span>
           </button>
         </div>
       </div>
@@ -105,7 +117,7 @@ export const JobsQueuePage: React.FC = () => {
         <div className="space-y-4">
           {/* Status filter bar */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap gap-2 items-center">
-            <span className="text-xs uppercase font-semibold text-slate-400 mr-2">Filter Status:</span>
+            <span className="text-xs uppercase font-semibold text-slate-400 mr-2">{t('jobs.filter.label')}</span>
             {['', 'PENDING', 'RENDERED', 'COMPLETED', 'FAILED', 'CANCELLED'].map((st) => (
               <button
                 key={st}
@@ -116,7 +128,7 @@ export const JobsQueuePage: React.FC = () => {
                     : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
                 }`}
               >
-                {st || 'ALL'}
+                {st ? statusLabel(st) : t('common.all')}
               </button>
             ))}
           </div>
@@ -126,37 +138,37 @@ export const JobsQueuePage: React.FC = () => {
               <table className="w-full text-left text-sm text-slate-300">
                 <thead className="bg-slate-950/60 border-b border-slate-800 text-xs uppercase font-semibold text-slate-400">
                   <tr>
-                    <th className="px-6 py-3.5">Job / Title</th>
-                    <th className="px-6 py-3.5">Tenant</th>
-                    <th className="px-6 py-3.5">Status</th>
-                    <th className="px-6 py-3.5">Duration</th>
-                    <th className="px-6 py-3.5">Created</th>
-                    <th className="px-6 py-3.5 text-right">Actions</th>
+                    <th className="px-6 py-3.5">{t('jobs.col.jobTitle')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.col.tenant')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.col.status')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.col.duration')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.col.created')}</th>
+                    <th className="px-6 py-3.5 text-right">{t('jobs.col.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {isLoading ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                        Loading jobs...
+                        {t('jobs.loading')}
                       </td>
                     </tr>
                   ) : jobs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                        No jobs found for this filter.
+                        {t('jobs.empty')}
                       </td>
                     </tr>
                   ) : (
                     jobs.map((j) => (
                       <tr key={j.id} className="hover:bg-slate-850/40 transition">
                         <td className="px-6 py-4">
-                          <div className="font-semibold text-white">{j.title || 'Untitled Cartoon'}</div>
+                          <div className="font-semibold text-white">{j.title || t('jobs.untitled')}</div>
                           <div className="text-xs text-slate-500 font-mono">{j.id.substring(0, 13)}...</div>
                         </td>
                         <td className="px-6 py-4">
                           <span className="text-xs text-slate-300 font-medium">
-                            {j.tenant?.name || 'Default Tenant'}
+                            {j.tenant?.name || t('jobs.defaultTenant')}
                           </span>
                         </td>
                         <td className="px-6 py-4">
@@ -171,14 +183,14 @@ export const JobsQueuePage: React.FC = () => {
                                 : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 animate-pulse'
                             }`}
                           >
-                            <span>{j.status}</span>
+                            <span>{statusLabel(j.status)}</span>
                           </span>
                         </td>
                         <td className="px-6 py-4 text-xs text-slate-400">
-                          {j.durationSeconds || 60}s ({j.format || '16:9'})
+                          {t('jobs.seconds', { count: j.durationSeconds || 60 })} ({j.format || '16:9'})
                         </td>
                         <td className="px-6 py-4 text-xs text-slate-400 font-mono">
-                          {j.createdAt?.substring(11, 19)}
+                          {formatTime(j.createdAt, '')}
                         </td>
                         <td className="px-6 py-4 text-right">
                           {j.status !== 'COMPLETED' && j.status !== 'CANCELLED' && j.status !== 'FAILED' && (
@@ -189,7 +201,7 @@ export const JobsQueuePage: React.FC = () => {
                               }}
                               className="px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded text-xs font-semibold transition"
                             >
-                              Cancel
+                              {t('jobs.cancel')}
                             </button>
                           )}
                         </td>
@@ -209,26 +221,26 @@ export const JobsQueuePage: React.FC = () => {
               <table className="w-full text-left text-sm text-slate-300">
                 <thead className="bg-slate-950/60 border-b border-slate-800 text-xs uppercase font-semibold text-slate-400">
                   <tr>
-                    <th className="px-6 py-3.5">Stage Run ID</th>
-                    <th className="px-6 py-3.5">Job ID</th>
-                    <th className="px-6 py-3.5">Stage</th>
-                    <th className="px-6 py-3.5">Attempts</th>
-                    <th className="px-6 py-3.5">Error Message</th>
-                    <th className="px-6 py-3.5 text-right">Action</th>
+                    <th className="px-6 py-3.5">{t('jobs.dlq.col.stageRunId')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.dlq.col.jobId')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.dlq.col.stage')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.dlq.col.attempts')}</th>
+                    <th className="px-6 py-3.5">{t('jobs.dlq.col.error')}</th>
+                    <th className="px-6 py-3.5 text-right">{t('jobs.dlq.col.action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {isLoading ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                        Checking DLQ...
+                        {t('jobs.dlq.loading')}
                       </td>
                     </tr>
                   ) : dlqRuns.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
                         <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-                        <span>Dead Letter Queue is empty. No failed stage runs pending operator review.</span>
+                        <span>{t('jobs.dlq.empty')}</span>
                       </td>
                     </tr>
                   ) : (
@@ -238,7 +250,7 @@ export const JobsQueuePage: React.FC = () => {
                           {run.id.substring(0, 12)}...
                         </td>
                         <td className="px-6 py-4 font-mono text-xs text-slate-300">
-                          {run.job?.id?.substring(0, 12) || 'N/A'}...
+                          {run.job?.id ? `${run.job.id.substring(0, 12)}...` : t('jobs.dlq.na')}
                         </td>
                         <td className="px-6 py-4">
                           <span className="px-2 py-0.5 rounded text-xs font-bold uppercase bg-slate-800 text-amber-300 border border-slate-700">
@@ -246,10 +258,10 @@ export const JobsQueuePage: React.FC = () => {
                           </span>
                         </td>
                         <td className="px-6 py-4 text-xs text-slate-400 font-semibold">
-                          Attempt {run.attempt}
+                          {t('jobs.dlq.attempt', { attempt: run.attempt })}
                         </td>
                         <td className="px-6 py-4 text-xs text-rose-400 max-w-xs truncate">
-                          {run.errorMessage || 'Execution timeout or provider connection reset'}
+                          {run.errorMessage || t('jobs.dlq.defaultError')}
                         </td>
                         <td className="px-6 py-4 text-right">
                           <button
@@ -258,7 +270,7 @@ export const JobsQueuePage: React.FC = () => {
                             className="inline-flex items-center space-x-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition disabled:opacity-50"
                           >
                             <RotateCw className={`w-3.5 h-3.5 ${retryingId === run.id ? 'animate-spin' : ''}`} />
-                            <span>Retry Stage</span>
+                            <span>{t('jobs.dlq.retry')}</span>
                           </button>
                         </td>
                       </tr>
@@ -283,20 +295,20 @@ export const JobsQueuePage: React.FC = () => {
             </button>
 
             <form onSubmit={handleCancelJob} className="space-y-4">
-              <h3 className="text-lg font-bold text-white">Cancel Job Execution</h3>
+              <h3 className="text-lg font-bold text-white">{t('jobs.modal.title')}</h3>
               <p className="text-xs text-slate-400">
-                Halting job: <span className="font-semibold text-slate-200">{cancellingJob.title || cancellingJob.id}</span>
+                {t('jobs.modal.halting', { name: cancellingJob.title || cancellingJob.id })}
               </p>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Mandatory Audit Reason (min 5 chars)
+                  {t('jobs.modal.reasonLabel')}
                 </label>
                 <textarea
                   required
                   minLength={5}
                   rows={3}
-                  placeholder="E.g., Stuck in image rendering for > 20 mins due to upstream socket timeout"
+                  placeholder={t('jobs.modal.reasonPlaceholder')}
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
@@ -309,14 +321,14 @@ export const JobsQueuePage: React.FC = () => {
                   onClick={() => setCancellingJob(null)}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                 >
-                  Close
+                  {t('common.close')}
                 </button>
                 <button
                   type="submit"
                   disabled={isCancelling || cancelReason.trim().length < 5}
                   className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-medium py-2 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isCancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+                  {isCancelling ? t('jobs.modal.cancelling') : t('jobs.modal.confirm')}
                 </button>
               </div>
             </form>

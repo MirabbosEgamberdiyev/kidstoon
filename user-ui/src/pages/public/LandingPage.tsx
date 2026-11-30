@@ -32,51 +32,51 @@ export const LandingPage: React.FC = () => {
 
   const sampleVideos = [
     {
-      title: "Quvnoq Ayiqcha va Asal Sayri",
-      category: "Ertaklar",
-      format: "16:9 Landscape",
-      age: "2-5 yosh",
+      title: t('examples_ex1_title'),
+      category: t('examples_tag_stories'),
+      format: t('misc_land_fmt_landscape'),
+      age: `2-5 ${t('examples_age_years')}`,
       gradient: "from-amber-400 to-orange-500",
-      description: "O'rmon hayvonlari haqida quvnoq sarguzasht va tarbiyaviy qo'shiq.",
+      description: t('misc_land_sample1_desc'),
     },
     {
-      title: "Alifbo Qo'shig'i (A dan Z gacha)",
-      category: "Ta'limiy",
+      title: t('examples_ex2_title'),
+      category: t('examples_tag_educational'),
       format: "9:16 Shorts",
-      age: "3-6 yosh",
+      age: `3-6 ${t('examples_age_years')}`,
       gradient: "from-indigo-500 to-purple-600",
-      description: "Bolalar uchun harflarni oson va ohangdor yodlatuvchi musiqiy video.",
+      description: t('misc_land_sample2_desc'),
     },
     {
-      title: "Sehrli Koptokcha Sarguzashti",
-      category: "Musiqiy",
-      format: "16:9 Landscape",
-      age: "4-7 yosh",
+      title: t('examples_ex3_title'),
+      category: t('examples_tag_musical'),
+      format: t('misc_land_fmt_landscape'),
+      age: `4-7 ${t('examples_age_years')}`,
       gradient: "from-pink-500 to-rose-600",
-      description: "Do'stlik, o'rtoqlashish va hamjihatlik haqidagi ibratli hikoya.",
+      description: t('examples_ex3_desc'),
     },
   ];
 
   const faqs = [
     {
-      q: "Yaratilgan multfilmlarni YouTube da monetizatsiya qilsam bo'ladimi?",
-      a: "Ha, albatta! Creator va Studio tariflarida yaratilgan barcha multfilmlarga to'liq tijoriy foydalanish huquqi (Commercial Rights) beriladi. Videolarni o'z kanalingizga yuklab, YouTube Partner Program orqali bemalol daromad qilishingiz mumkin.",
+      q: t('misc_land_faq1_q'),
+      a: t('misc_land_faq1_a'),
     },
     {
-      q: "YouTube ning 'Made for Kids' va COPPA talablariga mos keladimi?",
-      a: "KidsToon Studio aynan bolalar auditoriyasi talablari asosida arxitektura qilingan. Barcha videolar avtomatik ravishda YouTube ga selfDeclaredMadeForKids=true va containsSyntheticMedia=true parametrlari bilan joylanadi, bu esa kanalingizni jarimalar va bloklanishlardan himoya qiladi.",
+      q: t('misc_land_faq2_q'),
+      a: t('misc_land_faq2_a'),
     },
     {
-      q: "Menga kompyuter yoki grafik dasturlar (Blender, After Effects) kerak bo'ladimi?",
-      a: "Yo'q, mutlaqo kerak emas! Hamma narsa bulutda (Cloud GPU) ishlaydi. Siz faqat g'oyani kiritasiz, qolgan ssenariy, qahramon chizish, musiqa va video yig'ish jarayonini KidsToon Studio o'zi to'liq bajaradi.",
+      q: t('misc_land_faq3_q'),
+      a: t('misc_land_faq3_a'),
     },
     {
-      q: "Bir multfilm yaratish uchun qancha vaqt ketadi?",
-      a: "O'rtacha 2-3 daqiqalik to'liq ovozlashtirilgan musiqiy multfilm taxminan 3-7 daqiqa ichida to'liq tayyor bo'ladi.",
+      q: t('misc_land_faq4_q'),
+      a: t('misc_land_faq4_a'),
     },
     {
-      q: "To'lovlarni qanday amalga oshirish mumkin?",
-      a: "O'zbekiston ichidagi foydalanuvchilar uchun Payme, Click va Uzum Bank, xalqaro mijozlar uchun esa Visa, Mastercard va Stripe xavfsiz to'lov tizimlari mavjud.",
+      q: t('misc_land_faq5_q'),
+      a: t('misc_land_faq5_a'),
     },
   ];
 
@@ -101,11 +101,11 @@ export const LandingPage: React.FC = () => {
 
             {/* Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.15] text-slate-900 dark:text-white">
-              Bolalar uchun quvnoq{' '}
+              {t('misc_land_h1_a')}{' '}
               <span className="bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 bg-clip-text text-transparent">
-                musiqiy multfilmlarni
+                {t('misc_land_h1_b')}
               </span>{' '}
-              daqiqalarda yarating!
+              {t('misc_land_h1_c')}
             </h1>
 
             {/* Subtitle */}
@@ -135,15 +135,15 @@ export const LandingPage: React.FC = () => {
             <div className="pt-6 flex flex-wrap items-center justify-center gap-6 text-xs font-semibold text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                <span>Kredit karta talab etilmaydi</span>
+                <span>{t('misc_land_trust_no_card')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span>COPPA Xavfsiz</span>
+                <span>{t('misc_land_trust_coppa')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Youtube className="w-4 h-4 text-red-500" />
-                <span>YouTube 1-bosishda yuklash</span>
+                <span>{t('misc_land_trust_youtube')}</span>
               </div>
             </div>
           </div>
@@ -166,7 +166,7 @@ export const LandingPage: React.FC = () => {
                     16:9 Ultra HD
                   </span>
                   <span className="px-2.5 py-1 rounded-md bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 text-xs font-bold">
-                    O'zbekcha Ovoz
+                    {t('misc_land_mock_voice')}
                   </span>
                 </div>
               </div>
@@ -177,10 +177,10 @@ export const LandingPage: React.FC = () => {
                   <Play className="w-8 h-8 fill-white translate-x-0.5" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-black text-white">
-                  "Quvnoq Qushcha va Bahor Nafasi"
+                  {t('misc_land_mock_title')}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                  Ssenariy va musiqa: KidsToon AI • Qahramonlar: Doimiy (Consistent) • Xavfsizlik: 100% bolalar uchun
+                  {t('misc_land_mock_desc')}
                 </p>
               </div>
 
@@ -192,7 +192,7 @@ export const LandingPage: React.FC = () => {
                 <div className="flex justify-between text-[11px] font-mono text-slate-400">
                   <span>01:42</span>
                   <span className="flex items-center gap-1 text-emerald-400 font-bold">
-                    <CheckCircle2 className="w-3 h-3" /> Ready to publish
+                    <CheckCircle2 className="w-3 h-3" /> {t('misc_land_mock_ready')}
                   </span>
                   <span>02:30</span>
                 </div>
@@ -210,7 +210,7 @@ export const LandingPage: React.FC = () => {
                 15,000+
               </div>
               <div className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                Yaratilgan multfilmlar
+                {t('misc_land_stat_cartoons')}
               </div>
             </div>
 
@@ -219,16 +219,16 @@ export const LandingPage: React.FC = () => {
                 99.8%
               </div>
               <div className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                COPPA Bolalar xavfsizligi
+                {t('misc_land_stat_coppa')}
               </div>
             </div>
 
             <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center shadow-sm">
               <div className="text-3xl sm:text-4xl font-black bg-gradient-to-r from-amber-500 to-emerald-500 bg-clip-text text-transparent">
-                3 Til
+                {t('misc_land_stat_langs_value')}
               </div>
               <div className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                O'zbek, Rus, Ingliz
+                {t('misc_land_stat_langs_label')}
               </div>
             </div>
 
@@ -237,7 +237,7 @@ export const LandingPage: React.FC = () => {
                 4.9 / 5
               </div>
               <div className="text-xs sm:text-sm font-semibold text-slate-500 mt-1">
-                Ijodkorlar bahosi
+                {t('misc_land_stat_rating')}
               </div>
             </div>
           </div>
@@ -249,7 +249,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
-              Oddiy va Tezkorgina
+              {t('misc_land_how_kicker')}
             </h2>
             <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
               {t('how_title')}
@@ -304,7 +304,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-xs font-bold uppercase tracking-wider text-pink-600 dark:text-pink-400 mb-2">
-              Afzalliklar
+              {t('misc_land_feat_kicker')}
             </h2>
             <h3 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
               {t('features_title')}
@@ -365,10 +365,10 @@ export const LandingPage: React.FC = () => {
                 <Film className="w-6 h-6" />
               </div>
               <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                16:9 va 9:16 Shorts
+                {t('misc_land_feat5_title')}
               </h4>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Bitta tugma bilan uzun formatli YouTube video yoki qisqa vertikal YouTube Shorts va Reels videolarini generatsiya qiling.
+                {t('misc_land_feat5_desc')}
               </p>
             </div>
 
@@ -377,10 +377,10 @@ export const LandingPage: React.FC = () => {
                 <Zap className="w-6 h-6" />
               </div>
               <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                Sahnalarni alohida qayta yaratish
+                {t('misc_land_feat6_title')}
               </h4>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Agar biror sahna yoqmasa, butun videoni qayta render qilmasdan, faqatgina o'sha kadrni tejamkorlik bilan qayta yaratish imkoniyati.
+                {t('misc_land_feat6_desc')}
               </p>
             </div>
           </div>
@@ -393,17 +393,17 @@ export const LandingPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-12">
             <div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
-                Namunalar
+                {t('misc_land_samples_kicker')}
               </h2>
               <h3 className="text-3xl font-black text-slate-900 dark:text-white">
-                KidsToon Studio da yaratilgan multfilmlar
+                {t('misc_land_samples_title')}
               </h3>
             </div>
             <Link
               to="/examples"
               className="mt-4 sm:mt-0 inline-flex items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
-              <span>Barcha namunalarni ko'rish</span>
+              <span>{t('misc_land_samples_all')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -431,7 +431,7 @@ export const LandingPage: React.FC = () => {
                   </div>
 
                   <div className="text-xs font-semibold text-white/90">
-                    Yosh toifasi: {sample.age}
+                    {t('misc_land_age_label')} {sample.age}
                   </div>
                 </div>
 
@@ -454,7 +454,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2">
-              Savol-Javoblar
+              {t('misc_land_faq_kicker')}
             </h2>
             <h3 className="text-3xl font-black text-slate-900 dark:text-white">
               {t('faq_title')}
@@ -493,17 +493,17 @@ export const LandingPage: React.FC = () => {
       <section className="py-20 bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 text-white relative overflow-hidden">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 relative z-10">
           <h2 className="text-3xl sm:text-5xl font-black tracking-tight">
-            Farzandlaringiz va tomoshabinlaringiz uchun sehrli dunyo yarating!
+            {t('misc_land_cta_title')}
           </h2>
           <p className="text-base sm:text-lg text-white/90 max-w-2xl mx-auto">
-            Hech qanday murakkab montaj dasturlarisisiz, bir necha daqiqada professional multfilm studiyasiga ega bo'ling.
+            {t('misc_land_cta_desc')}
           </p>
           <div className="pt-4">
             <Link
               to="/signup"
               className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-white text-slate-900 font-extrabold text-base shadow-2xl hover:bg-slate-100 hover:scale-105 active:scale-95 transition-all"
             >
-              <span>Hoziroq bepul boshlang</span>
+              <span>{t('misc_land_cta_btn')}</span>
               <ArrowRight className="w-5 h-5 text-indigo-600" />
             </Link>
           </div>

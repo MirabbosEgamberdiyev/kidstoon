@@ -9,9 +9,11 @@ import {
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { apiClient } from '../../api/client';
+import { useTranslation } from '../../i18n';
 import { YouTubeAccountResponse, YouTubeChannelResponse } from '../../types/api';
 
 export const ChannelsPage: React.FC = () => {
+  const { t } = useTranslation();
   const [channels, setChannels] = useState<YouTubeChannelResponse[]>([]);
   const [accounts, setAccounts] = useState<YouTubeAccountResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +31,7 @@ export const ChannelsPage: React.FC = () => {
       setChannels(Array.isArray(chanRes) ? chanRes : []);
       setAccounts(Array.isArray(accRes) ? accRes : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "YouTube kanallarini yuklab bo'lmadi");
+      setError(err instanceof Error ? err.message : t('chan_load_failed'));
     } finally {
       setLoading(false);
     }
@@ -52,19 +54,19 @@ export const ChannelsPage: React.FC = () => {
       }
       window.location.href = res.authorizationUrl;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Google OAuth jarayonini boshlab bo‘lmadi');
+      setError(err instanceof Error ? err.message : t('chan_oauth_failed'));
       setConnecting(false);
     }
   };
 
   const handleDisconnectAccount = async (accountId: string) => {
-    if (!window.confirm("Haqiqatan ham ushbu Google hisobi ulanishini uzmoqchimisiz?")) return;
+    if (!window.confirm(t('chan_confirm_disconnect'))) return;
     setError(null);
     try {
       await apiClient(`/youtube/accounts/${accountId}`, { method: 'DELETE' });
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Hisobni uzishda xatolik yuz berdi');
+      setError(err instanceof Error ? err.message : t('chan_disconnect_failed'));
     }
   };
 
@@ -74,10 +76,10 @@ export const ChannelsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              YouTube kanallari
+              {t('chan_title')}
             </h1>
             <p className="text-xs text-slate-500">
-              Avtomatik e’lon qilish uchun YouTube kanallaringizni ulang va boshqaring
+              {t('chan_subtitle')}
             </p>
           </div>
 
@@ -88,7 +90,7 @@ export const ChannelsPage: React.FC = () => {
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow transition-colors disabled:opacity-50"
           >
             <Youtube className="w-4 h-4" />
-            <span>{connecting ? 'Ulanmoqda...' : 'YouTube kanalini ulash'}</span>
+            <span>{connecting ? t('chan_connecting') : t('chan_connect')}</span>
           </button>
         </div>
 
@@ -100,10 +102,10 @@ export const ChannelsPage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400">Kanallar yuklanmoqda...</div>
+          <div className="py-12 text-center text-xs text-slate-400">{t('chan_loading')}</div>
         ) : channels.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-            Ulangan YouTube kanallari topilmadi. Yuqoridagi tugma orqali Google hisobingizni ulang.
+            {t('chan_empty')}
           </div>
         ) : (
           <div className="space-y-4">
@@ -124,12 +126,12 @@ export const ChannelsPage: React.FC = () => {
                           {channel.title}
                         </h3>
                         <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> {channel.active ? 'Faol' : 'Nofaol'}
+                          <CheckCircle2 className="w-3 h-3" /> {channel.active ? t('chan_active') : t('chan_inactive')}
                         </span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
                         {channel.handle ? `${channel.handle} • ` : ''}
-                        Til: {channel.defaultLanguage?.toUpperCase()} • Maxfiylik: {channel.defaultPrivacy}
+                        {t('chan_lang')} {channel.defaultLanguage?.toUpperCase()} • {t('chan_privacy')} {channel.defaultPrivacy}
                         {linkedAccount ? ` • ${linkedAccount.email} (${linkedAccount.tokenStatus})` : ''}
                       </div>
                     </div>
@@ -137,13 +139,13 @@ export const ChannelsPage: React.FC = () => {
 
                   <div className="flex items-center gap-3 text-xs">
                     <span className="text-slate-500 font-semibold">
-                      COPPA: {channel.madeForKidsDefault ? 'Made for Kids' : 'Oddiy'}
+                      COPPA: {channel.madeForKidsDefault ? t('chan_made_for_kids') : t('chan_regular')}
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleDisconnectAccount(channel.accountId)}
                       className="p-2.5 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
-                      title="Hisob ulanishini uzish"
+                      title={t('chan_disconnect_title')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -157,19 +159,19 @@ export const ChannelsPage: React.FC = () => {
         <div className="p-6 rounded-3xl bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>YouTube API Services va Hisob Ruxsatlari Xavfsizligi</span>
+            <span>{t('chan_security_title')}</span>
           </div>
           <p>
-            OAuth 2.0 tokenlar shifrlangan holda saqlanadi. Ruxsatni istalgan vaqtda{' '}
+            {t('chan_security_p1')}{' '}
             <a
               href="https://myaccount.google.com/permissions"
               target="_blank"
               rel="noopener noreferrer"
               className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline inline-flex items-center gap-1"
             >
-              Google Security Sozlamalari <ExternalLink className="w-3 h-3" />
-            </a>{' '}
-            orqali bekor qilishingiz mumkin.
+              {t('chan_google_settings')} <ExternalLink className="w-3 h-3" />
+            </a>
+            {t('chan_security_p2')}
           </p>
         </div>
       </div>

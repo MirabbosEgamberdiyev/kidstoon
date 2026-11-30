@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Printer, Shield, FileText, CheckCircle2 } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
+import { useTranslation } from '../i18n';
 
 interface LegalLayoutProps {
   title: string;
@@ -20,13 +21,20 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
   children,
 }) => {
   const location = useLocation();
+  const { t, locale } = useTranslation();
+
+  const dateTag = locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ';
+  const parsedDate = new Date(lastUpdated);
+  const formattedDate = Number.isNaN(parsedDate.getTime())
+    ? lastUpdated
+    : parsedDate.toLocaleDateString(dateTag, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
   const legalLinks = [
-    { path: '/terms', label: 'Foydalanish shartlari' },
-    { path: '/privacy', label: 'Maxfiylik siyosati' },
-    { path: '/cookies', label: 'Cookie siyosati' },
-    { path: '/acceptable-use', label: 'Xavfsizlik va axloq qoidalari' },
-    { path: '/refunds', label: 'To‘lovlarni qaytarish' },
+    { path: '/terms', label: t('terms_link') },
+    { path: '/privacy', label: t('privacy_link') },
+    { path: '/cookies', label: t('cookie_link') },
+    { path: '/acceptable-use', label: t('legal_nav_aup') },
+    { path: '/refunds', label: t('legal_nav_refund') },
   ];
 
   return (
@@ -40,7 +48,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
             className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Bosh sahifaga qaytish</span>
+            <span>{t('legal_back_home')}</span>
           </Link>
 
           <button
@@ -48,7 +56,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Chop etish / PDF</span>
+            <span>{t('legal_print')}</span>
           </button>
         </div>
 
@@ -58,7 +66,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm sticky top-24">
               <div className="flex items-center gap-2 mb-3 px-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <FileText className="w-4 h-4 text-indigo-500" />
-                <span>Huquqiy hujjatlar</span>
+                <span>{t('legal_docs_title')}</span>
               </div>
               <nav className="space-y-1">
                 {legalLinks.map((link) => (
@@ -79,7 +87,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
               <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                   <Shield className="w-4 h-4" />
-                  <span>Rasmiy huquqiy kuchga ega</span>
+                  <span>{t('legal_official')}</span>
                 </div>
               </div>
             </div>
@@ -90,10 +98,10 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
             <header className="pb-8 mb-8 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-3">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
-                  Versiya: {version}
+                  {t('legal_version')} {version}
                 </span>
                 <span className="text-xs text-slate-400">
-                  Kuchga kirish sanasi: {lastUpdated}
+                  {t('legal_effective_date')} {formattedDate}
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">

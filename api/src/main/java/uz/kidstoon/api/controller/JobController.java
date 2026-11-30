@@ -601,12 +601,14 @@ public class JobController {
     @Transactional(readOnly = true)
     public SseEmitter streamJobProgress(
             @PathVariable UUID id,
-            @AuthenticationPrincipal UserPrincipal principal
+            @AuthenticationPrincipal UserPrincipal principal,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            @org.springframework.web.bind.annotation.RequestParam(value = "lang", required = false) String lang
     ) {
         UUID tenantId = requireTenantId(principal);
         videoJobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new KidsToonException(ErrorCode.RESOURCE_NOT_FOUND, "Job not found: " + id));
-        return sseRegistry.register(id);
+        return sseRegistry.register(id, lang != null ? lang : acceptLanguage);
     }
 
     private VideoJobResponse toJobResponse(VideoJob job) {

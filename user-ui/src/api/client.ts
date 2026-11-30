@@ -91,6 +91,9 @@ export async function apiClient<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const headers = new Headers(options.headers || {});
+  if (!headers.has('Accept-Language')) {
+    headers.set('Accept-Language', localStorage.getItem('kidstoon_locale') || 'uz');
+  }
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }

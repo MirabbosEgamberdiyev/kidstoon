@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStaffAuth } from '../context/StaffAuthContext';
 import { ShieldCheck, KeyRound, Mail, Lock, ArrowRight } from 'lucide-react';
+import { useTranslation } from '../i18n';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { login, verifyMfa, setupEnrollment, completeEnrollment } = useStaffAuth();
 
   // Step 1: Credentials, Step 2: 2FA TOTP or First-Login Enrollment
@@ -42,7 +45,7 @@ export const LoginPage: React.FC = () => {
         navigate('/');
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(err instanceof Error ? err.message : t('login.errLoginFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -52,7 +55,7 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (mustChangePassword && newPassword.length < 16) {
-      setError('New password must be at least 16 characters');
+      setError(t('login.errPasswordShort'));
       return;
     }
     setIsLoading(true);
@@ -60,7 +63,7 @@ export const LoginPage: React.FC = () => {
       await completeEnrollment(mfaToken, totpCode, mustChangePassword ? newPassword : undefined);
       navigate('/');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to complete enrollment');
+      setError(err instanceof Error ? err.message : t('login.errEnrollFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -75,7 +78,7 @@ export const LoginPage: React.FC = () => {
       await verifyMfa(mfaToken, totpCode);
       navigate('/');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Invalid 2FA code');
+      setError(err instanceof Error ? err.message : t('login.errInvalidCode'));
     } finally {
       setIsLoading(false);
     }
@@ -84,12 +87,15 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <div className="max-w-md w-full">
+        <div className="flex justify-end mb-4">
+          <LanguageSwitcher />
+        </div>
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 mb-4 shadow-lg shadow-indigo-600/10">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">KidsToon Staff Portal</h1>
-          <p className="text-sm text-slate-400 mt-1">Operator Backoffice & Security Realm</p>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('login.title')}</h1>
+          <p className="text-sm text-slate-400 mt-1">{t('login.subtitle')}</p>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
@@ -103,7 +109,7 @@ export const LoginPage: React.FC = () => {
             <form onSubmit={handleCredentialsSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                  Staff Email
+                  {t('login.email')}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-3.5" />
@@ -120,7 +126,7 @@ export const LoginPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                  Password
+                  {t('login.password')}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3.5" />
@@ -141,10 +147,10 @@ export const LoginPage: React.FC = () => {
                 className="w-full mt-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg text-sm transition flex items-center justify-center space-x-2 disabled:opacity-50"
               >
                 {isLoading ? (
-                  <span>Verifying credentials...</span>
+                  <span>{t('login.verifying')}</span>
                 ) : (
                   <>
-                    <span>Continue to 2FA</span>
+                    <span>{t('login.continue')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -153,14 +159,14 @@ export const LoginPage: React.FC = () => {
           ) : step === 'ENROLL' ? (
             <form onSubmit={handleEnrollSubmit} className="space-y-4">
               <div className="text-center">
-                <h3 className="text-base font-semibold text-white">Staff Security Enrollment</h3>
+                <h3 className="text-base font-semibold text-white">{t('login.enrollTitle')}</h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Configure 2FA authenticator before accessing the portal.
+                  {t('login.enrollDesc')}
                 </p>
               </div>
 
               <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs space-y-1.5">
-                <div className="text-slate-400">Authenticator Secret (Base32):</div>
+                <div className="text-slate-400">{t('login.secretLabel')}</div>
                 <div className="font-mono text-indigo-400 break-all select-all">{enrollSecret}</div>
                 {enrollQrUri && (
                   <div className="text-[11px] text-slate-500 break-all">URI: {enrollQrUri}</div>
@@ -170,7 +176,7 @@ export const LoginPage: React.FC = () => {
               {mustChangePassword && (
                 <div>
                   <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                    New Password (min 16 chars)
+                    {t('login.newPassword')}
                   </label>
                   <input
                     type="password"
@@ -178,7 +184,7 @@ export const LoginPage: React.FC = () => {
                     minLength={16}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="New strong password (16+ chars)"
+                    placeholder={t('login.newPasswordPlaceholder')}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition"
                   />
                 </div>
@@ -186,7 +192,7 @@ export const LoginPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1.5">
-                  Verify 6-digit TOTP Code
+                  {t('login.totpLabel')}
                 </label>
                 <input
                   type="text"
@@ -205,14 +211,14 @@ export const LoginPage: React.FC = () => {
                   onClick={() => setStep('CREDENTIALS')}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-lg text-sm font-medium transition"
                 >
-                  Back
+                  {t('common.back')}
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading || totpCode.length < 6}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isLoading ? 'Completing...' : 'Complete Enrollment'}
+                  {isLoading ? t('login.completing') : t('login.completeEnrollment')}
                 </button>
               </div>
             </form>
@@ -222,9 +228,9 @@ export const LoginPage: React.FC = () => {
                 <div className="w-10 h-10 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center mx-auto mb-3">
                   <KeyRound className="w-5 h-5" />
                 </div>
-                <h3 className="text-base font-semibold text-white">Two-Factor Authentication</h3>
+                <h3 className="text-base font-semibold text-white">{t('login.mfaTitle')}</h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Enter the 6-digit TOTP code from your Google Authenticator or hardware token.
+                  {t('login.mfaDesc')}
                 </p>
               </div>
 
@@ -246,14 +252,14 @@ export const LoginPage: React.FC = () => {
                   onClick={() => setStep('CREDENTIALS')}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-lg text-sm font-medium transition"
                 >
-                  Back
+                  {t('common.back')}
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading || totpCode.length < 6}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isLoading ? 'Verifying...' : 'Sign In'}
+                  {isLoading ? t('login.signingIn') : t('login.signIn')}
                 </button>
               </div>
             </form>
@@ -261,7 +267,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="mt-8 text-center text-xs text-slate-600">
-          Authorized personnel only. Access strictly audited and rate-limited.
+          {t('login.footer')}
         </div>
       </div>
     </div>

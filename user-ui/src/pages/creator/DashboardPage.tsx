@@ -15,6 +15,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { useTranslation } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
 import {
@@ -26,6 +27,8 @@ import {
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const { t, locale } = useTranslation();
+  const dateLocale = locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ';
   const navigate = useNavigate();
 
   const [recentJobs, setRecentJobs] = useState<VideoJobResponse[]>([]);
@@ -53,7 +56,7 @@ export const DashboardPage: React.FC = () => {
         setChannelsCount(Array.isArray(channelsRes) ? channelsRes.filter((c) => c.active).length : 0);
       } catch (err: unknown) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Boshqaruv paneli ma'lumotlarini yuklab bo'lmadi");
+        setError(err instanceof Error ? err.message : t('dash_load_error'));
       } finally {
         if (active) setLoading(false);
       }
@@ -65,10 +68,10 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   const onboardingSteps = [
-    { id: 1, title: 'Elektron pochtani tasdiqlash', done: user?.emailVerified ?? false, link: '/app/settings' },
-    { id: 2, title: 'YouTube kanalini ulash', done: channelsCount > 0, link: '/app/channels' },
-    { id: 3, title: 'Birinchi multfilmni yaratish', done: totalJobs > 0, link: '/app/create' },
-    { id: 4, title: '2FA ikki bosqichli himoyani yoqish', done: user?.mfaEnabled ?? false, link: '/app/settings' },
+    { id: 1, title: t('dash_step_email'), done: user?.emailVerified ?? false, link: '/app/settings' },
+    { id: 2, title: t('dash_step_channel'), done: channelsCount > 0, link: '/app/channels' },
+    { id: 3, title: t('dash_step_first_cartoon'), done: totalJobs > 0, link: '/app/create' },
+    { id: 4, title: t('dash_step_2fa'), done: user?.mfaEnabled ?? false, link: '/app/settings' },
   ];
   const completedStepsCount = onboardingSteps.filter((s) => s.done).length;
 
@@ -82,21 +85,21 @@ export const DashboardPage: React.FC = () => {
       case 'COMPLETED':
         return (
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Tayyor
+            <CheckCircle2 className="w-3 h-3" /> {t('dash_status_ready')}
           </span>
         );
       case 'FAILED':
       case 'CANCELLED':
         return (
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 flex items-center gap-1">
-            <AlertCircle className="w-3 h-3" /> {status}
+            <AlertCircle className="w-3 h-3" /> {status === 'FAILED' ? t('dash_status_failed') : t('dash_status_cancelled')}
           </span>
         );
       case 'SCRIPT_READY':
       case 'AWAITING_APPROVAL':
         return (
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-400 flex items-center gap-1">
-            <Clock className="w-3 h-3" /> Tasdiq kutmoqda
+            <Clock className="w-3 h-3" /> {t('dash_status_awaiting')}
           </span>
         );
       default:
@@ -127,11 +130,11 @@ export const DashboardPage: React.FC = () => {
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span>
-                  Boshlash ko‘rsatmalari ({completedStepsCount}/{onboardingSteps.length})
+                  {t('dash_getting_started')} ({completedStepsCount}/{onboardingSteps.length})
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black">
-                KidsToon Studio ga xush kelibsiz, {user?.displayName}!
+                {t('dash_welcome')} {user?.displayName}!
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -163,7 +166,7 @@ export const DashboardPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Mavjud kreditlar</div>
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('dash_metric_credits')}</div>
               <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                 {loading ? '—' : creditBalance ?? 0}
               </div>
@@ -175,7 +178,7 @@ export const DashboardPage: React.FC = () => {
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Jarayondagi videolar</div>
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('dash_metric_active')}</div>
               <div className="text-2xl sm:text-3xl font-black text-pink-600 dark:text-pink-400 mt-1">
                 {loading ? '—' : activeJobsCount}
               </div>
@@ -187,7 +190,7 @@ export const DashboardPage: React.FC = () => {
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Tayyor videolar</div>
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('dash_metric_ready')}</div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
                 {loading ? '—' : completedJobsCount}
               </div>
@@ -199,9 +202,9 @@ export const DashboardPage: React.FC = () => {
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
             <div>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Ulangan Kanallar</div>
+              <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t('dash_metric_channels')}</div>
               <div className="text-2xl sm:text-3xl font-black text-amber-500 mt-1">
-                {loading ? '—' : `${channelsCount} ta`}
+                {loading ? '—' : `${channelsCount} ${t('dash_count_suffix')}`}
               </div>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950 text-amber-500 flex items-center justify-center">
@@ -214,10 +217,10 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-2 text-center md:text-left">
             <h3 className="text-xl font-black text-slate-900 dark:text-white">
-              Yangi multfilm yaratishga tayyormisiz?
+              {t('dash_banner_title')}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 max-w-xl">
-              G‘oyangizni kiriting, AI ssenariy yozadi, qahramonlarni chizadi va video yaratadi.
+              {t('dash_banner_desc')}
             </p>
           </div>
           <Link
@@ -225,7 +228,7 @@ export const DashboardPage: React.FC = () => {
             className="flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 text-white font-extrabold text-sm shadow-lg"
           >
             <PlusCircle className="w-5 h-5" />
-            <span>Multfilm yaratish</span>
+            <span>{t('dash_create_cartoon')}</span>
           </Link>
         </div>
 
@@ -233,22 +236,22 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-              So‘nggi vazifalar (Jobs)
+              {t('dash_recent_jobs')}
             </h3>
             <Link
               to="/app/videos"
               className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
             >
-              <span>Barchasini ko‘rish</span>
+              <span>{t('dash_view_all')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {loading ? (
-            <div className="p-10 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+            <div className="p-10 text-center text-xs text-slate-400">{t('dash_loading')}</div>
           ) : recentJobs.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-400">
-              Hozircha video vazifalari yo‘q. Yuqoridagi tugma orqali birinchi multfilmingizni yarating!
+              {t('dash_no_jobs')}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -266,7 +269,7 @@ export const DashboardPage: React.FC = () => {
                       <h4 className="font-bold text-sm text-slate-900 dark:text-white">{job.topic}</h4>
                       <div className="text-xs text-slate-400 mt-0.5">
                         {(job.requestedFormats || []).join(', ')} • {job.language.toUpperCase()} •{' '}
-                        {new Date(job.createdAt).toLocaleString()}
+                        {new Date(job.createdAt).toLocaleString(dateLocale, { timeZone: 'Asia/Tashkent' })}
                       </div>
                     </div>
                   </div>

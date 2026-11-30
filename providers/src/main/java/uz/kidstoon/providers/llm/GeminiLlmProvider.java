@@ -621,7 +621,7 @@ public class GeminiLlmProvider implements LlmProvider {
         return trimmed.trim();
     }
 
-    private String buildSystemPrompt(ScriptPromptRequest request) {
+    String buildSystemPrompt(ScriptPromptRequest request) {
         return """
                 You are a world-class children's educational content creator, lyricist, and cartoon storyboard artist.
                 Your task is to write a delightful, educational, and joyful musical cartoon script for preschool toddlers aged 2-6.
@@ -643,6 +643,11 @@ public class GeminiLlmProvider implements LlmProvider {
                    - scenes: [{"index" (1..N), "startSec", "endSec", "lyricLines" ([string]), "imagePromptEn" (>=30 chars), "motionPromptEn" (>=10 chars), "characters" ([declared character names])}]
                    - youtube: {"perLanguage": [{"languageCode", "title", "description", "tags" ([string]), "hashtags" (max 5 items)}]}
                    - safety: {"containsBrandOrCharacterNames": false, "notes": string}
+                8. OUTPUT LANGUAGE: Every viewer-facing text (title, logline, character `personality`, song lyrics, `lyricLines`,
+                   YouTube title/description/tags/hashtags) MUST be written in the job's chosen language(s) given in the user
+                   prompt, never in English unless English is requested. `song.languageCode` is the primary language code and
+                   `youtube.perLanguage` MUST contain exactly one entry per requested language code (uz, ru or en).
+                   Fields ending in `En` (visualDescriptionEn, imagePromptEn, motionPromptEn, musicStyleEn) stay in English.
                 """.formatted(
                 request.getDurationSec(),
                 request.getDurationSec(),
@@ -650,19 +655,32 @@ public class GeminiLlmProvider implements LlmProvider {
         );
     }
 
-    private String buildUserPrompt(ScriptPromptRequest request) {
+    static String languageName(String code) {
+        String c = uz.kidstoon.common.i18n.AppLocale.resolve(code);
+        return switch (c) {
+            case "ru" -> "Russian (ru)";
+            case "en" -> "English (en)";
+            default -> "Uzbek, Latin script (uz)";
+        };
+    }
+
+    String buildUserPrompt(ScriptPromptRequest request) {
         List<String> langs = (request.getLanguages() != null && !request.getLanguages().isEmpty())
                 ? request.getLanguages()
                 : List.of("uz");
+        String languageList = langs.stream().map(GeminiLlmProvider::languageName)
+                .distinct().collect(java.util.stream.Collectors.joining(", "));
         return """
                 Create a full musical cartoon script on topic: "%s"
                 Primary language(s): %s
+                WRITE the title, logline, lyrics, lyricLines and all YouTube metadata (title, description, tags, hashtags) in: %s
                 Music style: %s
                 Total duration: %d seconds
                 Negative prompt to respect: "%s"
                 """.formatted(
                 request.getTopic(),
                 String.join(", ", langs),
+                languageList,
                 request.getMusicStyle() != null ? request.getMusicStyle() : "Joyful nursery rhyme",
                 request.getDurationSec(),
                 request.getNegativePrompt() != null ? request.getNegativePrompt() : ""

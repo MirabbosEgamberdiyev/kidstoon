@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import { apiClient } from '../../api/client';
+import { useTranslation } from '../../i18n';
 
 export const ResetPasswordPage: React.FC = () => {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
   const navigate = useNavigate();
@@ -20,12 +22,12 @@ export const ResetPasswordPage: React.FC = () => {
     setError(null);
 
     if (newPassword.length < 8) {
-      setError("Parol kamida 8 ta belgidan iborat bo'lishi kerak");
+      setError(t('pw_min_len'));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Parollar bir-biriga mos kelmadi");
+      setError(t('reset_err_mismatch'));
       return;
     }
 
@@ -38,7 +40,7 @@ export const ResetPasswordPage: React.FC = () => {
       });
       setIsSuccess(true);
     } catch (err: any) {
-      setError(err.message || 'Parolni yangilashda xatolik yuz berdi');
+      setError(err.message || t('reset_err_generic'));
     } finally {
       setLoading(false);
     }
@@ -49,10 +51,10 @@ export const ResetPasswordPage: React.FC = () => {
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-            Yangi parol o'rnatish
+            {t('reset_title')}
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Hisobingiz uchun yangi xavfsiz parol tanlang
+            {t('reset_subtitle')}
           </p>
         </div>
 
@@ -63,17 +65,17 @@ export const ResetPasswordPage: React.FC = () => {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Parol muvaffaqiyatli yangilandi!
+                {t('reset_success')}
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Endi yangi parolingiz orqali tizimga kirishingiz mumkin.
+                {t('reset_success_desc')}
               </p>
               <div className="pt-2">
                 <Link
                   to="/login"
                   className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs"
                 >
-                  <span>Kirish sahifasiga o'tish</span>
+                  <span>{t('reset_to_login')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -113,7 +115,7 @@ export const ResetPasswordPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Yangi parolni takrorlang
+                  {t('reset_confirm')}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

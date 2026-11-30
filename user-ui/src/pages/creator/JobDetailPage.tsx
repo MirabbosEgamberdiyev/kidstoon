@@ -23,6 +23,46 @@ import {
   ParsedScriptScene,
 } from '../../types/api';
 import { computeProgressFromJob, useJobProgressEvents } from '../../hooks/useJobProgress';
+import { useTranslation } from '../../i18n';
+import type { creator_c } from '../../i18n/creator/group-c';
+
+type CKey = keyof (typeof creator_c)['uz'];
+
+const JOB_STATUS_KEYS: Record<string, CKey> = {
+  PENDING: 'job_st_pending',
+  SCRIPT_READY: 'job_st_script_ready',
+  CHARACTERS_READY: 'job_st_characters_ready',
+  MUSIC_READY: 'job_st_music_ready',
+  IMAGES_READY: 'job_st_images_ready',
+  CLIPS_READY: 'job_st_clips_ready',
+  RENDERED: 'job_st_rendered',
+  AWAITING_APPROVAL: 'job_st_awaiting_approval',
+  DISTRIBUTING: 'job_st_distributing',
+  COMPLETED: 'job_st_completed',
+  FAILED: 'job_st_failed',
+  CANCELLED: 'job_st_cancelled',
+  MODERATION_BLOCKED: 'job_st_moderation_blocked',
+};
+
+const JOB_STAGE_KEYS: Record<string, CKey> = {
+  SCRIPT: 'job_stage_name_script',
+  CHARACTERS: 'job_stage_name_characters',
+  MUSIC: 'job_stage_name_music',
+  IMAGES: 'job_stage_name_images',
+  CLIPS: 'job_stage_name_clips',
+  RENDER: 'job_stage_name_render',
+  DISTRIBUTION: 'job_stage_name_distribution',
+};
+
+const DIST_STATUS_KEYS: Record<string, CKey> = {
+  PLANNED: 'job_dist_planned',
+  QUEUED: 'job_dist_queued',
+  UPLOADING: 'job_dist_uploading',
+  UPLOADED: 'job_dist_uploaded',
+  SCHEDULED: 'job_dist_scheduled',
+  PUBLISHED: 'job_dist_published',
+  FAILED: 'job_dist_failed',
+};
 
 function parseScriptJson(raw: string | null): ParsedScriptPayload {
   if (!raw) return {};
@@ -35,6 +75,7 @@ function parseScriptJson(raw: string | null): ParsedScriptPayload {
 
 export const JobDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { t } = useTranslation();
 
   const [detail, setDetail] = useState<JobDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,7 +114,7 @@ export const JobDetailPage: React.FC = () => {
             : '';
       setSongLyrics(lyricsText);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Vazifa ma'lumotlarini yuklab bo'lmadi");
+      setError(err instanceof Error ? err.message : t('job_load_failed'));
     } finally {
       if (!silent) {
         setLoading(false);
@@ -138,7 +179,7 @@ export const JobDetailPage: React.FC = () => {
       setScriptSaved(true);
       setTimeout(() => setScriptSaved(false), 2500);
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Ssenariyni saqlashda xatolik yuz berdi");
+      setActionError(err instanceof Error ? err.message : t('job_save_script_failed'));
     } finally {
       setSavingScript(false);
     }
@@ -155,7 +196,7 @@ export const JobDetailPage: React.FC = () => {
       await loadJobDetail(true);
       setActiveTab('scenes');
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Tasdiqlashda xatolik yuz berdi');
+      setActionError(err instanceof Error ? err.message : t('job_approve_failed'));
     } finally {
       setApproving(false);
     }
@@ -169,7 +210,7 @@ export const JobDetailPage: React.FC = () => {
       await apiClient(`/jobs/${id}/cancel`, { method: 'POST' });
       await loadJobDetail(true);
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Vazifani bekor qilishda xatolik');
+      setActionError(err instanceof Error ? err.message : t('job_cancel_failed'));
     } finally {
       setMutatingJob(false);
     }
@@ -183,7 +224,7 @@ export const JobDetailPage: React.FC = () => {
       await apiClient(`/jobs/${id}/retry`, { method: 'POST' });
       await loadJobDetail(true);
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Vazifani qayta urinishda xatolik');
+      setActionError(err instanceof Error ? err.message : t('job_retry_failed'));
     } finally {
       setMutatingJob(false);
     }
@@ -204,7 +245,7 @@ export const JobDetailPage: React.FC = () => {
       });
       await loadJobDetail(true);
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Sahnani qayta generatsiya qilishda xatolik');
+      setActionError(err instanceof Error ? err.message : t('job_regen_scene_failed'));
     } finally {
       setRegeneratingSceneIndex(null);
     }
@@ -216,11 +257,11 @@ export const JobDetailPage: React.FC = () => {
     try {
       const res = await apiClient<{ downloadUrl: string }>(`/jobs/${id}/download`);
       if (!res.downloadUrl) {
-        throw new Error('Yuklab olish havolasi qaytarilmadi');
+        throw new Error(t('job_download_no_link'));
       }
       window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Yuklab olish havolasini olishda xatolik yuz berdi');
+      setActionError(err instanceof Error ? err.message : t('job_download_failed'));
     }
   };
 
@@ -229,7 +270,7 @@ export const JobDetailPage: React.FC = () => {
       <AppLayout>
         <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500">
           <RotateCw className="w-7 h-7 animate-spin text-indigo-600" />
-          <p className="text-xs font-bold">Vazifa tafsilotlari yuklanmoqda...</p>
+          <p className="text-xs font-bold">{t('job_loading')}</p>
         </div>
       </AppLayout>
     );
@@ -245,17 +286,17 @@ export const JobDetailPage: React.FC = () => {
           >
             <AlertCircle className="w-5 h-5 flex-shrink-0" />
             <div className="space-y-2">
-              <p className="font-bold">{error || 'Vazifa topilmadi'}</p>
+              <p className="font-bold">{error || t('job_not_found')}</p>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => void loadJobDetail(false)}
                   className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold"
                 >
-                  Qayta urinish
+                  {t('job_retry')}
                 </button>
                 <Link to="/app/videos" className="font-bold underline">
-                  Videolar ro‘yxatiga qaytish
+                  {t('job_back_to_videos')}
                 </Link>
               </div>
             </div>
@@ -296,7 +337,7 @@ export const JobDetailPage: React.FC = () => {
               onClick={() => setActionError(null)}
               className="font-bold underline"
             >
-              Yopish
+              {t('job_close')}
             </button>
           </div>
         )}
@@ -306,7 +347,7 @@ export const JobDetailPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <Link
               to="/app/videos"
-              aria-label="Videolar ro'yxatiga qaytish"
+              aria-label={t('job_back_to_videos')}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -333,7 +374,7 @@ export const JobDetailPage: React.FC = () => {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Qayta urinish</span>
+                <span>{t('job_retry')}</span>
               </button>
             )}
             {!isTerminal && (
@@ -344,7 +385,7 @@ export const JobDetailPage: React.FC = () => {
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 dark:border-red-900 text-red-600 text-xs font-bold hover:bg-red-50 disabled:opacity-50"
               >
                 <XCircle className="w-3.5 h-3.5" />
-                <span>Bekor qilish</span>
+                <span>{t('job_cancel')}</span>
               </button>
             )}
             <button
@@ -353,14 +394,14 @@ export const JobDetailPage: React.FC = () => {
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Yuklab olish</span>
+              <span>{t('job_download')}</span>
             </button>
             <button
               type="button"
               onClick={() => void loadJobDetail(true)}
-              aria-label="Vazifa holatini yangilash"
+              aria-label={t('job_refresh_aria')}
               className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              title="Yangilash"
+              title={t('job_refresh')}
             >
               <RefreshCw className="w-4 h-4" />
             </button>
@@ -373,12 +414,13 @@ export const JobDetailPage: React.FC = () => {
             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
               {!isTerminal && <RotateCw className="w-4 h-4 animate-spin" />}
               <span>
-                Holat: {job.status} {job.currentStage ? `(${job.currentStage})` : ''}
+                {t('job_status_label')}: {JOB_STATUS_KEYS[job.status] ? t(JOB_STATUS_KEYS[job.status]) : job.status}{' '}
+                {job.currentStage ? `(${JOB_STAGE_KEYS[job.currentStage] ? t(JOB_STAGE_KEYS[job.currentStage]) : job.currentStage})` : ''}
               </span>
               {!isTerminal && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
                   <Radio className="w-3 h-3" />
-                  {sseConnected ? 'Jonli SSE' : 'Polling'}
+                  {sseConnected ? t('job_live_sse') : t('job_polling')}
                 </span>
               )}
             </div>
@@ -394,26 +436,26 @@ export const JobDetailPage: React.FC = () => {
 
           {job.errorMessage && (
             <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-xs">
-              <strong>Xato ({job.errorCode || 'ERR'}):</strong> {job.errorMessage}
+              <strong>{t('job_error_label')} ({job.errorCode || 'ERR'}):</strong> {job.errorMessage}
             </div>
           )}
 
           {/* Stepper sub-badges */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] font-semibold pt-1 text-slate-400">
             <div className={`flex items-center gap-1 ${progressPercent >= 20 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 1. Ssenariy
+              <CheckCircle2 className="w-3.5 h-3.5" /> 1. {t('job_stage_script')}
             </div>
             <div className={`flex items-center gap-1 ${progressPercent >= 50 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 2. Musiqa &amp; Qahramon
+              <CheckCircle2 className="w-3.5 h-3.5" /> 2. {t('job_stage_music')}
             </div>
             <div className={`flex items-center gap-1 ${progressPercent >= 68 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 3. Rasm &amp; Kadrlar
+              <CheckCircle2 className="w-3.5 h-3.5" /> 3. {t('job_stage_images')}
             </div>
             <div className={`flex items-center gap-1 ${progressPercent >= 90 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 4. Video montaj
+              <CheckCircle2 className="w-3.5 h-3.5" /> 4. {t('job_stage_montage')}
             </div>
             <div className={`flex items-center gap-1 ${progressPercent === 100 ? 'text-emerald-500 font-bold' : ''}`}>
-              <CheckCircle2 className="w-3.5 h-3.5" /> 5. YouTube e‘lon
+              <CheckCircle2 className="w-3.5 h-3.5" /> 5. {t('job_stage_publish')}
             </div>
           </div>
         </div>
@@ -429,7 +471,7 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Ssenariy &amp; Qo‘shiq matni
+            {t('job_tab_script')}
           </button>
           <button
             type="button"
@@ -440,7 +482,7 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Sahnalar to‘ri ({scenes.length})
+            {t('job_tab_scenes')} ({scenes.length})
           </button>
           <button
             type="button"
@@ -451,7 +493,7 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            Video Player ({renderAssets.length})
+            {t('job_tab_player')} ({renderAssets.length})
           </button>
           <button
             type="button"
@@ -462,7 +504,7 @@ export const JobDetailPage: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            YouTube taqsimoti ({distributionTargets.length})
+            {t('job_tab_youtube')} ({distributionTargets.length})
           </button>
         </div>
 
@@ -472,12 +514,12 @@ export const JobDetailPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  AI tomonidan tuzilgan ssenariy
+                  {t('job_script_title')}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {detail.scriptJson
-                    ? 'Matnni tahrirlashingiz va tasdiqlashingiz mumkin.'
-                    : 'Ssenariy hali generatsiya qilinmoqda...'}
+                    ? t('job_script_editable')
+                    : t('job_script_generating')}
                 </p>
               </div>
 
@@ -489,7 +531,7 @@ export const JobDetailPage: React.FC = () => {
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 disabled:opacity-50"
                 >
                   {scriptSaved ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Edit3 className="w-3.5 h-3.5" />}
-                  <span>{scriptSaved ? 'Saqlandi!' : "O‘zgarishlarni saqlash"}</span>
+                  <span>{scriptSaved ? t('job_saved') : t('job_save_changes')}</span>
                 </button>
 
                 {(job.status === 'SCRIPT_READY' || job.status === 'AWAITING_APPROVAL') && (
@@ -502,10 +544,10 @@ export const JobDetailPage: React.FC = () => {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>
                       {approving
-                        ? 'Tasdiqlanmoqda...'
+                        ? t('job_approving')
                         : job.status === 'AWAITING_APPROVAL'
-                          ? 'YouTube ga nashrni tasdiqlash'
-                          : 'Ssenariyni tasdiqlash'}
+                          ? t('job_approve_publish')
+                          : t('job_approve_script')}
                     </span>
                   </button>
                 )}
@@ -515,7 +557,7 @@ export const JobDetailPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Kirish nutqi / Hikoya matni (Narration)
+                  {t('job_narration_label')}
                 </label>
                 <textarea
                   rows={6}
@@ -527,7 +569,7 @@ export const JobDetailPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Qofiyali bolalar qo‘shig‘i (Song Lyrics)
+                  {t('job_lyrics_label')}
                 </label>
                 <textarea
                   rows={6}
@@ -545,16 +587,16 @@ export const JobDetailPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Sahnalar ro‘yxati (Kadrlar)
+                {t('job_scenes_title')}
               </h3>
               <span className="text-xs text-slate-500">
-                Har bir sahnani alohida qayta generatsiya qilish mumkin
+                {t('job_scenes_hint')}
               </span>
             </div>
 
             {scenes.length === 0 ? (
               <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                Hozircha sahnalar yaratilmagan. Ssenariy bosqichi yakunlangach bu yerda ko‘rinadi.
+                {t('job_scenes_empty')}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -571,7 +613,7 @@ export const JobDetailPage: React.FC = () => {
                           {asset?.presignedUrl ? (
                             <img
                               src={asset.presignedUrl}
-                              alt={scene.title || `Sahna ${scene.sceneIndex}`}
+                              alt={scene.title || `${t('job_scene_n')} ${scene.sceneIndex}`}
                               className="absolute inset-0 w-full h-full object-cover"
                             />
                           ) : null}
@@ -580,17 +622,17 @@ export const JobDetailPage: React.FC = () => {
                               #{scene.sceneIndex} {scene.durationSec ? `• ${scene.durationSec}s` : ''}
                             </span>
                             <span className="px-2 py-0.5 rounded-md bg-emerald-600/90 text-white font-bold text-[10px]">
-                              {asset ? 'READY' : 'PENDING'}
+                              {asset ? t('job_scene_ready') : t('job_scene_pending')}
                             </span>
                           </div>
                           <div className="relative z-10 m-3 text-center font-bold text-xs bg-black/45 backdrop-blur-sm p-1.5 rounded-xl">
-                            {scene.title || `Sahna ${scene.sceneIndex}`}
+                            {scene.title || `${t('job_scene_n')} ${scene.sceneIndex}`}
                           </div>
                         </div>
 
                         <div className="p-4 space-y-2">
                           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                            {scene.visualPromptEn || scene.narration || 'Prompt mavjud emas'}
+                            {scene.visualPromptEn || scene.narration || t('job_no_prompt')}
                           </p>
                         </div>
                       </div>
@@ -603,7 +645,7 @@ export const JobDetailPage: React.FC = () => {
                           className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
                         >
                           <RotateCw className={`w-3.5 h-3.5 ${isRegen ? 'animate-spin text-indigo-600' : ''}`} />
-                          <span>{isRegen ? 'Kadr yangilanmoqda...' : 'Sahnani qayta yaratish'}</span>
+                          <span>{isRegen ? t('job_regen_busy') : t('job_regen')}</span>
                         </button>
                       </div>
                     </div>
@@ -619,7 +661,7 @@ export const JobDetailPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {renderAssets.length === 0 ? (
               <div className="md:col-span-2 bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                Tayyor render qilingan video hali mavjud emas. Render bosqichi yakunlangach player faollashadi.
+                {t('job_player_empty')}
               </div>
             ) : (
               renderAssets.map((asset) => (
@@ -638,7 +680,7 @@ export const JobDetailPage: React.FC = () => {
                     </div>
                     {asset.sizeBytes ? (
                       <span className="text-xs text-slate-400">
-                        {(asset.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                        {(asset.sizeBytes / (1024 * 1024)).toFixed(1)} {t('job_unit_mb')}
                       </span>
                     ) : null}
                   </div>
@@ -650,7 +692,7 @@ export const JobDetailPage: React.FC = () => {
                       className="w-full rounded-2xl bg-slate-950 max-h-96"
                     />
                   ) : (
-                    <div className="p-6 text-center text-xs text-slate-400">Video havolasi yaratilmadi</div>
+                    <div className="p-6 text-center text-xs text-slate-400">{t('job_video_no_link')}</div>
                   )}
                 </div>
               ))
@@ -663,16 +705,16 @@ export const JobDetailPage: React.FC = () => {
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                YouTube ga yuklash holati
+                {t('job_yt_title')}
               </h3>
               <p className="text-xs text-slate-500">
-                Resumable upload va avtomatik metadata taqsimoti.
+                {t('job_yt_desc')}
               </p>
             </div>
 
             {distributionTargets.length === 0 ? (
               <div className="text-center py-8 text-xs text-slate-400">
-                Ushbu vazifa uchun YouTube taqsimot kanallari biriktirilmagan.
+                {t('job_yt_empty')}
               </div>
             ) : (
               <div className="space-y-4">
@@ -682,24 +724,24 @@ export const JobDetailPage: React.FC = () => {
                     className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs"
                   >
                     <div className="flex justify-between">
-                      <span className="font-semibold text-slate-500">Kanal / Format:</span>
+                      <span className="font-semibold text-slate-500">{t('job_yt_channel_format')}:</span>
                       <span className="font-bold text-slate-900 dark:text-white">
                         {target.channelTitle} • {target.format} ({target.language.toUpperCase()})
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="font-semibold text-slate-500">Holat:</span>
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{target.status}</span>
+                      <span className="font-semibold text-slate-500">{t('job_yt_status')}:</span>
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{DIST_STATUS_KEYS[target.status] ? t(DIST_STATUS_KEYS[target.status]) : target.status}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="font-semibold text-slate-500">YouTube Video ID:</span>
+                      <span className="font-semibold text-slate-500">{t('job_yt_video_id')}:</span>
                       <span className="font-mono text-slate-900 dark:text-white">
                         {target.youtubeVideoId || '—'}
                       </span>
                     </div>
                     {target.lastError && (
                       <div className="text-red-600 dark:text-red-400 pt-1">
-                        Xato: {target.lastError}
+                        {t('job_yt_error')}: {target.lastError}
                       </div>
                     )}
                   </div>

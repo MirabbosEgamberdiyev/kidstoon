@@ -102,6 +102,9 @@ async function refreshStaffTokenSingleFlight(): Promise<string | null> {
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
+  if (!headers.has('Accept-Language')) {
+    headers.set('Accept-Language', localStorage.getItem('kidstoon_locale') || 'uz');
+  }
 
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');

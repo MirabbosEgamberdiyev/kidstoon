@@ -23,6 +23,8 @@ public class SseProgressEvent {
     private StageStatus stageStatus;
     private int progressPercentage;
     private String message;
+    /** Stable i18n code of the message (e.g. job.script.planned); `message` is localized for the subscriber. */
+    private String code;
     @Builder.Default
     private Instant timestamp = Instant.now();
 }

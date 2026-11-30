@@ -11,6 +11,7 @@ import {
 import { AppLayout } from '../../layouts/AppLayout';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
+import { useTranslation } from '../../i18n';
 import {
   ApiKeyCreatedResponse,
   ApiKeyResponse,
@@ -20,8 +21,11 @@ import {
 
 type SettingsTab = 'profile' | 'security' | 'telegram' | 'developer';
 
+const LOCALE_TAGS: Record<string, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US' };
+
 export const SettingsPage: React.FC = () => {
   const { user, activeTenant } = useAuth();
+  const { t, locale } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
@@ -62,7 +66,7 @@ export const SettingsPage: React.FC = () => {
         setWebhooks(Array.isArray(hooksRes) ? hooksRes : []);
       } catch (err: unknown) {
         if (!active) return;
-        setDevError(err instanceof Error ? err.message : "Developer sozlamalarini yuklab bo'lmadi");
+        setDevError(err instanceof Error ? err.message : t('set_dev_load_failed'));
       }
     };
     void loadDeveloper();
@@ -79,7 +83,7 @@ export const SettingsPage: React.FC = () => {
       setMfaQrUri(res.qrCodeUri);
       setMfaRecoveryCodes(res.recoveryCodes || []);
     } catch (err: unknown) {
-      setMfaError(err instanceof Error ? err.message : '2FA sozlashni boshlab bo‘lmadi');
+      setMfaError(err instanceof Error ? err.message : t('set_mfa_start_failed'));
     }
   };
 
@@ -95,7 +99,7 @@ export const SettingsPage: React.FC = () => {
       setMfaQrUri(null);
       setMfaSecret(null);
     } catch (err: unknown) {
-      setMfaError(err instanceof Error ? err.message : '2FA tasdiqlash kodi noto‘g‘ri');
+      setMfaError(err instanceof Error ? err.message : t('set_mfa_code_invalid'));
     }
   };
 
@@ -108,12 +112,12 @@ export const SettingsPage: React.FC = () => {
       );
       const tokenVal = res.pairingToken || res.token;
       if (!tokenVal) {
-        throw new Error('Telegram ulanish tokeni qaytarilmadi');
+        throw new Error(t('set_telegram_no_token'));
       }
       setTelegramPairToken(tokenVal);
       setTelegramDeepLink(res.deepLink || `https://t.me/kidstoon_bot?start=${tokenVal}`);
     } catch (err: unknown) {
-      setTelegramError(err instanceof Error ? err.message : 'Telegram tokenini olishda xatolik');
+      setTelegramError(err instanceof Error ? err.message : t('set_telegram_failed'));
     }
   };
 
@@ -140,7 +144,7 @@ export const SettingsPage: React.FC = () => {
       ]);
       setNewKeyName('');
     } catch (err: unknown) {
-      setDevError(err instanceof Error ? err.message : 'API kalit yaratishda xatolik');
+      setDevError(err instanceof Error ? err.message : t('set_key_create_failed'));
     }
   };
 
@@ -150,7 +154,7 @@ export const SettingsPage: React.FC = () => {
       await apiClient(`/api-keys/${id}`, { method: 'DELETE' });
       setApiKeys((prev) => prev.filter((item) => item.id !== id));
     } catch (err: unknown) {
-      setDevError(err instanceof Error ? err.message : 'API kalitni bekor qilishda xatolik');
+      setDevError(err instanceof Error ? err.message : t('set_key_revoke_failed'));
     }
   };
 
@@ -169,7 +173,7 @@ export const SettingsPage: React.FC = () => {
       setWebhooks((prev) => [created, ...prev]);
       setNewWebhookUrl('');
     } catch (err: unknown) {
-      setDevError(err instanceof Error ? err.message : 'Webhook qo‘shishda xatolik');
+      setDevError(err instanceof Error ? err.message : t('set_webhook_add_failed'));
     }
   };
 
@@ -179,7 +183,7 @@ export const SettingsPage: React.FC = () => {
       await apiClient(`/webhooks/${id}`, { method: 'DELETE' });
       setWebhooks((prev) => prev.filter((item) => item.id !== id));
     } catch (err: unknown) {
-      setDevError(err instanceof Error ? err.message : 'Webhookni o‘chirishda xatolik');
+      setDevError(err instanceof Error ? err.message : t('set_webhook_delete_failed'));
     }
   };
 
@@ -188,20 +192,20 @@ export const SettingsPage: React.FC = () => {
       <div className="space-y-6 max-w-5xl mx-auto">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-            Sozlamalar va Integratsiyalar
+            {t('set_title')}
           </h1>
           <p className="text-xs text-slate-500">
-            Profil ma’lumotlari, xavfsizlik (2FA), Telegram bildirishnomalar va API kalitlari
+            {t('set_subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
           {(
             [
-              { id: 'profile', label: 'Profil', icon: User },
-              { id: 'security', label: '2FA Xavfsizlik', icon: ShieldCheck },
-              { id: 'telegram', label: 'Telegram bildirishnomalar', icon: Send },
-              { id: 'developer', label: 'API Kalitlar & Webhooklar', icon: Key },
+              { id: 'profile', labelKey: 'set_tab_profile', icon: User },
+              { id: 'security', labelKey: 'set_tab_security', icon: ShieldCheck },
+              { id: 'telegram', labelKey: 'set_tab_telegram', icon: Send },
+              { id: 'developer', labelKey: 'set_tab_developer', icon: Key },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -217,7 +221,7 @@ export const SettingsPage: React.FC = () => {
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
               </button>
             );
           })}
@@ -225,22 +229,22 @@ export const SettingsPage: React.FC = () => {
 
         {activeTab === 'profile' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-xl space-y-4 text-xs">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Hisob ma’lumotlari</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">{t('set_account_info')}</h3>
             <div className="space-y-3">
               <div>
-                <div className="font-bold text-slate-500">Ism</div>
+                <div className="font-bold text-slate-500">{t('set_name')}</div>
                 <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
                   {user?.displayName || '—'}
                 </div>
               </div>
               <div>
-                <div className="font-bold text-slate-500">Elektron pochta</div>
+                <div className="font-bold text-slate-500">{t('set_email')}</div>
                 <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
                   {user?.email || '—'}
                 </div>
               </div>
               <div>
-                <div className="font-bold text-slate-500">Faol ishchi maydon (Tenant)</div>
+                <div className="font-bold text-slate-500">{t('set_tenant')}</div>
                 <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
                   {activeTenant?.name || '—'} ({activeTenant?.role || '—'})
                 </div>
@@ -254,15 +258,15 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Ikki bosqichli himoya (2FA TOTP)
+                  {t('set_mfa_title')}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Authenticator ilovasi orqali hisobingizni himoyalang.
+                  {t('set_mfa_desc')}
                 </p>
               </div>
               {(mfaEnabledSuccess || user?.mfaEnabled) && (
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-                  Yoqilgan
+                  {t('set_enabled')}
                 </span>
               )}
             </div>
@@ -280,21 +284,21 @@ export const SettingsPage: React.FC = () => {
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow hover:bg-indigo-700"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>2FA ni sozlashni boshlash</span>
+                <span>{t('set_mfa_start')}</span>
               </button>
             )}
 
             {mfaQrUri && (
               <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  1. Authenticator ilovangiz bilan ushbu maxfiy kalitni kiriting:
+                  {t('set_mfa_step1')}
                 </div>
                 <div className="p-3 bg-white dark:bg-slate-900 rounded-xl font-mono text-center text-sm font-bold tracking-widest text-indigo-600 dark:text-indigo-400 border">
                   {mfaSecret}
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                    2. Zaxira tiklash kodlarini saqlab oling:
+                    {t('set_mfa_step2')}
                   </div>
                   <div className="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 p-3 rounded-xl border">
                     {mfaRecoveryCodes.map((rc, idx) => (
@@ -304,7 +308,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <form onSubmit={handleEnableMfa} className="space-y-3 pt-2">
                   <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
-                    3. 6 xonali tasdiqlash kodi:
+                    {t('set_mfa_step3')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -320,7 +324,7 @@ export const SettingsPage: React.FC = () => {
                       type="submit"
                       className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
                     >
-                      Tasdiqlash &amp; Faollashtirish
+                      {t('set_mfa_confirm')}
                     </button>
                   </div>
                 </form>
@@ -332,7 +336,7 @@ export const SettingsPage: React.FC = () => {
         {activeTab === 'telegram' && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm max-w-2xl space-y-6">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Telegram Bildirishnomalari
+              {t('set_telegram_title')}
             </h3>
             {telegramError && (
               <div role="alert" className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">
@@ -345,7 +349,7 @@ export const SettingsPage: React.FC = () => {
                 onClick={handleGenerateTelegramToken}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
               >
-                Ulanish tokenini olish
+                {t('set_telegram_get_token')}
               </button>
             ) : (
               <div className="space-y-3 text-xs">
@@ -360,7 +364,7 @@ export const SettingsPage: React.FC = () => {
                     }}
                     className="text-indigo-600 font-bold"
                   >
-                    {copiedPair ? 'Nusxalandi' : 'Nusxalash'}
+                    {copiedPair ? t('set_copied') : t('set_copy')}
                   </button>
                 </div>
                 {telegramDeepLink && (
@@ -370,7 +374,7 @@ export const SettingsPage: React.FC = () => {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 font-bold text-indigo-600 hover:underline"
                   >
-                    <span>Telegram botda ochish</span>
+                    <span>{t('set_telegram_open')}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
@@ -390,14 +394,14 @@ export const SettingsPage: React.FC = () => {
 
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">API Kalitlari</h3>
-                <p className="text-xs text-slate-500">Server tomonida generatsiya qilinadigan kalitlar.</p>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{t('set_keys_title')}</h3>
+                <p className="text-xs text-slate-500">{t('set_keys_desc')}</p>
               </div>
 
               {createdRawKey && (
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2">
                   <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    Ushbu maxfiy kalitni saqlab oling! U boshqa ko‘rsatilmaydi:
+                    {t('set_key_save_warning')}
                   </div>
                   <div className="p-2 bg-white dark:bg-slate-900 rounded-lg font-mono text-xs select-all border">
                     {createdRawKey}
@@ -411,34 +415,34 @@ export const SettingsPage: React.FC = () => {
                   required
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="Kalit nomi"
+                  placeholder={t('set_key_name_placeholder')}
                   className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                 />
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
                 >
-                  + Yaratish
+                  {t('set_create')}
                 </button>
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
                 {apiKeys.length === 0 ? (
-                  <div className="py-4 text-xs text-slate-400">API kalitlari mavjud emas.</div>
+                  <div className="py-4 text-xs text-slate-400">{t('set_keys_empty')}</div>
                 ) : (
                   apiKeys.map((k) => (
                     <div key={k.id} className="py-3 flex items-center justify-between text-xs">
                       <div>
                         <div className="font-bold text-slate-900 dark:text-white">{k.name}</div>
                         <div className="font-mono text-slate-400 text-[11px]">
-                          {k.keyPrefix} • {new Date(k.createdAt).toLocaleDateString()}
+                          {k.keyPrefix} • {new Date(k.createdAt).toLocaleDateString(LOCALE_TAGS[locale] || locale, { timeZone: 'Asia/Tashkent' })}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleRevokeApiKey(k.id)}
                         className="p-1 text-slate-400 hover:text-red-500"
-                        title="Bekor qilish"
+                        title={t('set_revoke')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -451,7 +455,7 @@ export const SettingsPage: React.FC = () => {
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Chiquvchi Webhooklar
+                  {t('set_webhooks_title')}
                 </h3>
               </div>
 
@@ -468,25 +472,25 @@ export const SettingsPage: React.FC = () => {
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
                 >
-                  + Webhook qo‘shish
+                  {t('set_webhook_add')}
                 </button>
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
                 {webhooks.length === 0 ? (
-                  <div className="py-4 text-xs text-slate-400">Webhooklar qo‘shilmagan.</div>
+                  <div className="py-4 text-xs text-slate-400">{t('set_webhooks_empty')}</div>
                 ) : (
                   webhooks.map((w) => (
                     <div key={w.id} className="py-3 flex items-center justify-between text-xs">
                       <div>
                         <div className="font-mono font-bold text-slate-900 dark:text-white">{w.url}</div>
-                        <div className="text-slate-400 text-[11px] mt-0.5">Voqealar: {w.events}</div>
+                        <div className="text-slate-400 text-[11px] mt-0.5">{t('set_events')}: {w.events}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleDeleteWebhook(w.id)}
                         className="p-1 text-slate-400 hover:text-red-500"
-                        title="O'chirish"
+                        title={t('set_delete')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

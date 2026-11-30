@@ -9,6 +9,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 import uz.kidstoon.api.dto.NotificationDtos.TelegramPairingResponse;
 import uz.kidstoon.common.error.ErrorCode;
 import uz.kidstoon.common.error.KidsToonException;
+import uz.kidstoon.common.i18n.AppLocale;
+import uz.kidstoon.common.i18n.Messages;
 import uz.kidstoon.domain.entity.TelegramLinkToken;
 import uz.kidstoon.domain.entity.UserAccount;
 import uz.kidstoon.domain.repository.TelegramLinkTokenRepository;
@@ -84,7 +86,7 @@ public class TelegramNotificationService {
 
         log.info("Successfully linked user {} to Telegram chat ID: {}", user.getEmail(), chatId);
 
-        sendTelegramMessage(chatId, "🎉 *KidsToon Studio* hisobingiz muvaffaqiyatli ulandi! Endi barcha bildirishnomalar shu yerga keladi.");
+        sendTelegramMessage(chatId, Messages.get(AppLocale.resolve(user.getLocale()), "telegram.linked"));
         return true;
     }
 

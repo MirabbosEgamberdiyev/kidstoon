@@ -10,11 +10,14 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
 import { PageResponse, VideoJobResponse } from '../../types/api';
 
 export const VideosPage: React.FC = () => {
   const navigate = useNavigate();
+  const { t, locale } = useTranslation();
+  const dateLocale = locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ';
   const [search, setSearch] = useState('');
   const [filterFormat, setFilterFormat] = useState('all');
   const [jobs, setJobs] = useState<VideoJobResponse[]>([]);
@@ -32,7 +35,7 @@ export const VideosPage: React.FC = () => {
         setJobs(Array.isArray(res?.content) ? res.content : []);
       } catch (err: unknown) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Videolar ro'yxatini yuklab bo'lmadi");
+        setError(err instanceof Error ? err.message : t('videos_load_error'));
       } finally {
         if (active) setLoading(false);
       }
@@ -61,7 +64,7 @@ export const VideosPage: React.FC = () => {
         window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Yuklab olish havolasi hali tayyor emas');
+      setError(err instanceof Error ? err.message : t('videos_download_not_ready'));
     }
   };
 
@@ -71,10 +74,10 @@ export const VideosPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Videolar kutubxonasi
+              {t('videos_title')}
             </h1>
             <p className="text-xs text-slate-500">
-              Yaratilgan va jarayondagi barcha multfilmlar
+              {t('videos_subtitle')}
             </p>
           </div>
 
@@ -83,7 +86,7 @@ export const VideosPage: React.FC = () => {
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 text-white font-bold text-xs shadow hover:bg-indigo-700 transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Yangi multfilm yaratish</span>
+            <span>{t('videos_create_new')}</span>
           </Link>
         </div>
 
@@ -102,7 +105,7 @@ export const VideosPage: React.FC = () => {
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Mavzu bo‘yicha qidirish..."
+              placeholder={t('videos_search_placeholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -112,10 +115,10 @@ export const VideosPage: React.FC = () => {
           <select
             value={filterFormat}
             onChange={(e) => setFilterFormat(e.target.value)}
-            aria-label="Format bo'yicha saralash"
+            aria-label={t('videos_filter_aria')}
             className="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
           >
-            <option value="all">Barcha formatlar</option>
+            <option value="all">{t('videos_all_formats')}</option>
             <option value="LANDSCAPE_16_9">16:9 Landscape</option>
             <option value="SHORTS_9_16">9:16 Shorts</option>
             <option value="SQUARE_1_1">1:1 Square</option>
@@ -123,10 +126,10 @@ export const VideosPage: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-400">Videolar yuklanmoqda...</div>
+          <div className="py-16 text-center text-xs text-slate-400">{t('videos_loading')}</div>
         ) : filtered.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-12 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-            Hech qanday video topilmadi.
+            {t('videos_empty')}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -160,13 +163,13 @@ export const VideosPage: React.FC = () => {
                       {job.topic}
                     </h3>
                     <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                      <span>{new Date(job.createdAt).toLocaleDateString()}</span>
+                      <span>{new Date(job.createdAt).toLocaleDateString(dateLocale, { timeZone: 'Asia/Tashkent' })}</span>
                       {job.status === 'COMPLETED' ? (
                         <span className="text-emerald-500 font-bold flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> Tayyor
+                          <CheckCircle2 className="w-3 h-3" /> {t('videos_status_ready')}
                         </span>
                       ) : job.status === 'FAILED' ? (
-                        <span className="text-red-500 font-bold">Xato</span>
+                        <span className="text-red-500 font-bold">{t('videos_status_failed')}</span>
                       ) : (
                         <span className="text-indigo-500 font-bold flex items-center gap-1">
                           <RotateCw className="w-3 h-3 animate-spin" /> {job.status}
@@ -181,14 +184,14 @@ export const VideosPage: React.FC = () => {
                     to={`/app/jobs/${job.id}`}
                     className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
-                    Tafsilotlar
+                    {t('videos_details')}
                   </Link>
                   <button
                     type="button"
                     onClick={() => void handleQuickDownload(job.id)}
                     className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                    title="Yuklab olish"
-                    aria-label="Videoni yuklab olish"
+                    title={t('videos_download_title')}
+                    aria-label={t('videos_download_aria')}
                   >
                     <Download className="w-3.5 h-3.5" />
                   </button>

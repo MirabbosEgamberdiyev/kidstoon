@@ -1,9 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { Tenant, ModerationItem } from '../types';
+import { useTranslation } from '../i18n';
+import type { TranslationKey } from '../i18n/translations';
 import { ShieldAlert, CheckCircle2, XCircle, AlertTriangle, MessageSquare, Check, Ban } from 'lucide-react';
 
+const STATUS_KEYS: Record<string, TranslationKey> = {
+  PENDING: 'moderation.status.PENDING',
+  APPROVED: 'moderation.status.APPROVED',
+  BLOCKED: 'moderation.status.BLOCKED',
+};
+
 export const ModerationQueuePage: React.FC = () => {
+  const { t } = useTranslation();
+  const statusLabel = (s: string) => (STATUS_KEYS[s] ? t(STATUS_KEYS[s]) : s);
   const [flaggedTenants, setFlaggedTenants] = useState<Tenant[]>([]);
   const [moderationItems, setModerationItems] = useState<ModerationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -54,9 +64,9 @@ export const ModerationQueuePage: React.FC = () => {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-white tracking-tight">COPPA &amp; Content Moderation</h1>
+        <h1 className="text-2xl font-bold text-white tracking-tight">{t('moderation.title')}</h1>
         <p className="text-sm text-slate-400 mt-1">
-          Review automated safety filter flags, audit child-safety compliance, and enforce tenant strikes.
+          {t('moderation.subtitle')}
         </p>
       </div>
 
@@ -66,35 +76,35 @@ export const ModerationQueuePage: React.FC = () => {
           <div className="flex items-center space-x-2">
             <AlertTriangle className="w-5 h-5 text-amber-400" />
             <h2 className="text-base font-semibold text-white">
-              Tenants Flagged for Safety Violations ({flaggedTenants.length})
+              {t('moderation.flagged.title', { count: flaggedTenants.length })}
             </h2>
           </div>
-          <span className="text-xs text-slate-400">Repeated violations (&ge; 3 strikes)</span>
+          <span className="text-xs text-slate-400">{t('moderation.flagged.hint')}</span>
         </div>
 
         <div className="mt-4">
           {isLoading ? (
-            <div className="py-6 text-center text-slate-500 text-sm">Checking flagged accounts...</div>
+            <div className="py-6 text-center text-slate-500 text-sm">{t('moderation.flagged.loading')}</div>
           ) : flaggedTenants.length === 0 ? (
             <div className="py-6 text-center text-sm text-emerald-400 flex items-center justify-center space-x-2">
               <CheckCircle2 className="w-4 h-4" />
-              <span>No tenants currently flagged for review. Child safety guidelines strictly upheld.</span>
+              <span>{t('moderation.flagged.empty')}</span>
             </div>
           ) : (
             <div className="divide-y divide-slate-800/60">
-              {flaggedTenants.map((t) => (
-                <div key={t.id} className="py-4 flex items-center justify-between">
+              {flaggedTenants.map((tn) => (
+                <div key={tn.id} className="py-4 flex items-center justify-between">
                   <div>
-                    <div className="font-semibold text-white">{t.name}</div>
+                    <div className="font-semibold text-white">{tn.name}</div>
                     <div className="text-xs text-amber-400 font-mono mt-0.5">
-                      Violations: {t.violationStrikes || 3} strikes recorded
+                      {t('moderation.flagged.strikes', { count: tn.violationStrikes || 3 })}
                     </div>
                   </div>
                   <button
-                    onClick={() => handleResolveTenant(t.id)}
+                    onClick={() => handleResolveTenant(tn.id)}
                     className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-semibold transition"
                   >
-                    Clear &amp; Resolve Flag
+                    {t('moderation.flagged.resolve')}
                   </button>
                 </div>
               ))}
@@ -108,16 +118,16 @@ export const ModerationQueuePage: React.FC = () => {
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div className="flex items-center space-x-2">
             <ShieldAlert className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-base font-semibold text-white">Flagged Content Moderation Queue</h2>
+            <h2 className="text-base font-semibold text-white">{t('moderation.queue.title')}</h2>
           </div>
-          <span className="text-xs text-slate-400">{moderationItems.length} items logged</span>
+          <span className="text-xs text-slate-400">{t('moderation.queue.count', { count: moderationItems.length })}</span>
         </div>
 
         <div className="mt-4">
           {isLoading ? (
-            <div className="py-6 text-center text-slate-500 text-sm">Loading moderation queue...</div>
+            <div className="py-6 text-center text-slate-500 text-sm">{t('moderation.queue.loading')}</div>
           ) : moderationItems.length === 0 ? (
-            <div className="py-8 text-center text-slate-500 text-sm">Queue is clean.</div>
+            <div className="py-8 text-center text-slate-500 text-sm">{t('moderation.queue.empty')}</div>
           ) : (
             <div className="space-y-4">
               {moderationItems.map((item) => (
@@ -139,9 +149,9 @@ export const ModerationQueuePage: React.FC = () => {
                             : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
                         }`}
                       >
-                        {item.status}
+                        {statusLabel(item.status)}
                       </span>
-                      <span className="text-xs text-slate-500 font-mono">ID: {item.id}</span>
+                      <span className="text-xs text-slate-500 font-mono">{t('moderation.item.id', { id: item.id })}</span>
                     </div>
 
                     <div className="text-sm font-medium text-slate-200">
@@ -149,7 +159,7 @@ export const ModerationQueuePage: React.FC = () => {
                     </div>
 
                     <div className="text-xs text-rose-400">
-                      Trigger reason: <strong>{item.reason}</strong>
+                      {t('moderation.item.reason')} <strong>{item.reason}</strong>
                     </div>
                   </div>
 
@@ -162,7 +172,7 @@ export const ModerationQueuePage: React.FC = () => {
                           className="flex items-center space-x-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>Approve (False Positive)</span>
+                          <span>{t('moderation.item.approve')}</span>
                         </button>
                         <button
                           onClick={() => handleResolveItem(item.id, 'BLOCK')}
@@ -170,12 +180,12 @@ export const ModerationQueuePage: React.FC = () => {
                           className="flex items-center space-x-1 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold transition"
                         >
                           <Ban className="w-3.5 h-3.5" />
-                          <span>Block Content</span>
+                          <span>{t('moderation.item.block')}</span>
                         </button>
                       </>
                     ) : (
                       <span className="text-xs text-slate-500">
-                        {item.resolutionNotes || 'Processed by staff'}
+                        {item.resolutionNotes || t('moderation.item.processed')}
                       </span>
                     )}
                   </div>

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { PlusCircle, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
 import { CharacterResponse, SeriesResponse } from '../../types/api';
 
 export const CharactersPage: React.FC = () => {
+  const { t } = useTranslation();
   const [characters, setCharacters] = useState<CharacterResponse[]>([]);
   const [seriesList, setSeriesList] = useState<SeriesResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export const CharactersPage: React.FC = () => {
         setSelectedSeriesId(sList[0].id);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Qahramonlarni yuklab bo'lmadi");
+      setError(err instanceof Error ? err.message : t('chars_load_failed'));
     } finally {
       setLoading(false);
     }
@@ -54,7 +56,7 @@ export const CharactersPage: React.FC = () => {
         const createdSeries = await apiClient<SeriesResponse>('/series', {
           method: 'POST',
           body: JSON.stringify({
-            name: newSeriesName.trim() || 'Asosiy Seriya',
+            name: newSeriesName.trim() || t('chars_default_series'),
             description: 'Default animation series',
           }),
         });
@@ -76,20 +78,20 @@ export const CharactersPage: React.FC = () => {
       setNewPrompt('');
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Qahramon yaratishda xatolik yuz berdi');
+      setError(err instanceof Error ? err.message : t('chars_create_failed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDeleteCharacter = async (id: string) => {
-    if (!window.confirm("Ushbu qahramonni o'chirmoqchimisiz?")) return;
+    if (!window.confirm(t('chars_confirm_delete'))) return;
     setError(null);
     try {
       await apiClient(`/characters/${id}`, { method: 'DELETE' });
       setCharacters((prev) => prev.filter((c) => c.id !== id));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Qahramonni o'chirishda xatolik");
+      setError(err instanceof Error ? err.message : t('chars_delete_failed'));
     }
   };
 
@@ -99,10 +101,10 @@ export const CharactersPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Qahramonlar va Seriyalar
+              {t('chars_title')}
             </h1>
             <p className="text-xs text-slate-500">
-              Qahramonlarning tashqi ko‘rinishini barcha multfilmlarda bir xil saqlang
+              {t('chars_subtitle')}
             </p>
           </div>
 
@@ -112,7 +114,7 @@ export const CharactersPage: React.FC = () => {
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Yangi qahramon yaratish</span>
+            <span>{t('chars_new_btn')}</span>
           </button>
         </div>
 
@@ -124,10 +126,10 @@ export const CharactersPage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+          <div className="py-12 text-center text-xs text-slate-400">{t('chars_loading')}</div>
         ) : characters.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-            Saqlangan qahramonlar yo‘q.
+            {t('chars_empty')}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -140,7 +142,7 @@ export const CharactersPage: React.FC = () => {
                   <div className="h-36 bg-gradient-to-tr from-indigo-500 to-pink-500 p-4 flex flex-col justify-between text-white">
                     <div className="flex justify-between items-center text-xs">
                       <span className="px-2.5 py-0.5 rounded-full bg-black/40 font-semibold">
-                        {c.seriesTitle || 'Seriyasiz'}
+                        {c.seriesTitle || t('chars_no_series')}
                       </span>
                       {c.seed != null && (
                         <span className="px-2 py-0.5 rounded-md bg-white/20 font-mono text-[10px]">
@@ -152,7 +154,7 @@ export const CharactersPage: React.FC = () => {
                   </div>
 
                   <div className="p-5 space-y-2">
-                    <div className="text-[10px] uppercase font-bold text-slate-400">Vizual tavsif (Prompt):</div>
+                    <div className="text-[10px] uppercase font-bold text-slate-400">{t('chars_visual_label')}</div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-3 leading-relaxed">
                       {c.visualDescriptionEn}
                     </p>
@@ -161,13 +163,13 @@ export const CharactersPage: React.FC = () => {
 
                 <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                   <span className="text-emerald-500 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Saqlangan
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {t('chars_saved')}
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleDeleteCharacter(c.id)}
                     className="p-1.5 text-slate-400 hover:text-red-500"
-                    title="O'chirish"
+                    title={t('chars_delete')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -181,20 +183,20 @@ export const CharactersPage: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Yangi doimiy qahramon qo‘shish
+                {t('chars_modal_title')}
               </h3>
 
               <form onSubmit={handleAddCharacter} className="space-y-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Qahramon ismi *
+                    {t('chars_name_label')}
                   </label>
                   <input
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Masalan: Quvnoq Ayiqcha"
+                    placeholder={t('chars_name_ph')}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                   />
                 </div>
@@ -202,7 +204,7 @@ export const CharactersPage: React.FC = () => {
                 {seriesList.length > 0 ? (
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Seriya *
+                      {t('chars_series_label')}
                     </label>
                     <select
                       value={selectedSeriesId}
@@ -219,14 +221,14 @@ export const CharactersPage: React.FC = () => {
                 ) : (
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Yangi seriya nomi *
+                      {t('chars_new_series_label')}
                     </label>
                     <input
                       type="text"
                       required
                       value={newSeriesName}
                       onChange={(e) => setNewSeriesName(e.target.value)}
-                      placeholder="Masalan: O'rmon Ertaklari"
+                      placeholder={t('chars_new_series_ph')}
                       className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
                     />
                   </div>
@@ -234,7 +236,7 @@ export const CharactersPage: React.FC = () => {
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Vizual tavsif (Inglizcha prompt) *
+                    {t('chars_prompt_label')}
                   </label>
                   <textarea
                     rows={3}
@@ -252,14 +254,14 @@ export const CharactersPage: React.FC = () => {
                     onClick={() => setModalOpen(false)}
                     className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 font-bold"
                   >
-                    Bekor qilish
+                    {t('chars_cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
                     className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50"
                   >
-                    {submitting ? 'Saqlanmoqda...' : 'Saqlash'}
+                    {submitting ? t('chars_saving') : t('chars_save')}
                   </button>
                 </div>
               </form>

@@ -2,56 +2,58 @@ import React, { useState } from 'react';
 import { Search, BookOpen, Sparkles, Youtube, ShieldCheck, CreditCard, ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import { Navbar } from '../../components/Navbar';
 import { Footer } from '../../components/Footer';
+import { useTranslation } from '../../i18n';
 
 export const HelpCenterPage: React.FC = () => {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [openArticle, setOpenArticle] = useState<string | null>(null);
 
   const categories = [
-    { id: 'all', label: 'Barchasi', icon: BookOpen },
-    { id: 'getting-started', label: 'Boshlash', icon: Sparkles },
-    { id: 'youtube', label: 'YouTube va COPPA', icon: Youtube },
-    { id: 'safety', label: 'Bolalar xavfsizligi', icon: ShieldCheck },
-    { id: 'billing', label: 'Billing va to‘lovlar', icon: CreditCard },
+    { id: 'all', label: t('help_cat_all'), icon: BookOpen },
+    { id: 'getting-started', label: t('help_cat_getting_started'), icon: Sparkles },
+    { id: 'youtube', label: t('help_cat_youtube'), icon: Youtube },
+    { id: 'safety', label: t('help_cat_safety'), icon: ShieldCheck },
+    { id: 'billing', label: t('help_cat_billing'), icon: CreditCard },
   ];
 
   const articles = [
     {
       id: 'art-1',
       category: 'getting-started',
-      title: "Birinchi multfilmni qanday yaratish mumkin?",
-      content: `1. Shaxsiy kabinetga (Dashboard) kiring va 'Multfilm yaratish' (Create Cartoon) tugmasini bosing.\n2. G'oya maydoniga multfilm syujeti, qahramonlari va asosiy mavzusini 2-3 jumlada kiriting.\n3. Yosh toifasini (masalan: 2-4 yosh yoki 5-7 yosh) va formatni (16:9 yoki YouTube Shorts) tanlang.\n4. AI avtomatik ssenariy va she'riy qo'shiq matnini tuzib beradi. Matnni ko'rib chiqing va 'Tasdiqlash' tugmasini bosing.\n5. Tizim tasvirlar, ovoz, musiqa va video kadrlarini yig'adi. 3-5 daqiqada tayyor videoni yuklab oling yoki to'g'ridan-to'g'ri YouTube ga yuklang!`,
+      title: t('help_art1_title'),
+      content: t('help_art1_body'),
     },
     {
       id: 'art-2',
       category: 'getting-started',
-      title: "Doimiy qahramonlar (Character Consistency) qanday ishlaydi?",
-      content: `KidsToon Studio har bir generatsiya uchun qahramonning yuzi, kiyimi va ranglar palitrasini maxsus 'Visual Seed' va embedding orqali saqlab qoladi. Birinchi sahnada chizilgan ayiqcha yoki bola qahramoni keyingi barcha sahnalarda va epizodlarda aynan bir xil qiyofada takrorlanadi. Bu animatsion seriallar yaratishda sifatni ta'minlaydi.`,
+      title: t('help_art2_title'),
+      content: t('help_art2_body'),
     },
     {
       id: 'art-3',
       category: 'youtube',
-      title: "YouTube kanalini qanday ulash va avtomatik yuklash mumkin?",
-      content: `Kabinetingizdagi 'Kanallar' (Channels) bo'limiga o'ting va 'YouTube kanalini ulash' tugmasini bosing. Google OAuth oynasida kanalingizni tanlang va video yuklash ruxsatini bering. Video render bo'lib tayyor bo'lgach, 'YouTube ga yuklash' tugmasini bosib sarlavha, tavsif va teglar bilan darhol yoki belgilangan vaqtga rejalashtirib (scheduled upload) e'lon qilishingiz mumkin.`,
+      title: t('help_art3_title'),
+      content: t('help_art3_body'),
     },
     {
       id: 'art-4',
       category: 'youtube',
-      title: "COPPA va 'Made for Kids' qoidalari nima uchun muhim?",
-      content: `AQSH va xalqaro bolalar onlayn maxfiyligini himoya qilish qonunlariga ko'ra, bolalar uchun yaratilgan har qanday video 'Made for Kids' belgisi bilan belgilanashi shart. KidsToon Studio platformasi barcha videolarga avtomatik tarzda selfDeclaredMadeForKids=true parametrini biriktiradi. Bu sizning kanalingizni YouTube tomonidan jarimalar va cheklovlardan to'liq asraydi.`,
+      title: t('help_art4_title'),
+      content: t('help_art4_body'),
     },
     {
       id: 'art-5',
       category: 'safety',
-      title: "AI qanday kontentlarni rad etadi (Moderatsiya)?",
-      content: `Bizning ko'p pog'onali AI moderatsiya tizimimiz quyidagilarni o'z ichiga olgan har qanday so'rovlarni avtomatik rad etadi: zo'ravonlik, qurollar, qo'rqinchli personajlar, kattalar uchun mavzular (NSFW), haqiqiy odamlar yuzi va uchinchi tomon brendlari. Agar prompt rad etilsa, kreditlar sarflanmaydi va sizga promptni xavfsizroq yozish bo'yicha maslahat beriladi.`,
+      title: t('help_art5_title'),
+      content: t('help_art5_body'),
     },
     {
       id: 'art-6',
       category: 'billing',
-      title: "Kreditlar qanday hisoblanadi va yetmay qolsa nima bo'ladi?",
-      content: `Har bir to'liq 2 daqiqalik musiqiy video taxminan 30-40 kredit sarflaydi. Agar oylik obuna kreditlaringiz tugab qolsa, navbatdagi oy kelishini kutmasdan, qo'shimcha kredit paketlarini (Top-up) Payme, Click yoki bank kartangiz orqali bir zumda xarid qilishingiz mumkin.`,
+      title: t('help_art6_title'),
+      content: t('help_art6_body'),
     },
   ];
 
@@ -72,17 +74,17 @@ export const HelpCenterPage: React.FC = () => {
         {/* Search Banner */}
         <div className="text-center max-w-2xl mx-auto space-y-4 mb-12">
           <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
-            Qanday yordam bera olamiz?
+            {t('help_title')}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            KidsToon Studio bo'yicha qo'llanmalar, savollarga javoblar va foydali maslahatlar.
+            {t('help_subtitle')}
           </p>
 
           <div className="relative pt-2">
             <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 mt-1 pointer-events-none" />
             <input
               type="text"
-              placeholder="Savolingizni yoki kalit so'zni yozing..."
+              placeholder={t('help_search_placeholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -115,7 +117,7 @@ export const HelpCenterPage: React.FC = () => {
         <div className="space-y-4 mb-16">
           {filteredArticles.length === 0 ? (
             <div className="text-center py-12 text-slate-500 text-sm">
-              Hech qanday maqola topilmadi. Boshqa so'z bilan qidirib ko'ring yoki qo'llab-quvvatlash xizmatiga yozing.
+              {t('help_no_results')}
             </div>
           ) : (
             filteredArticles.map((art) => (
@@ -151,10 +153,10 @@ export const HelpCenterPage: React.FC = () => {
             <MessageSquare className="w-6 h-6" />
           </div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-            Savolingizga javob topa olmadingizmi?
+            {t('help_more_title')}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            Bizning qo'llab-quvvatlash jamoamiz Telegram yoki elektron pochta orqali sizga yordam berishdan mamnun.
+            {t('help_more_desc')}
           </p>
           <div className="pt-2">
             <a
@@ -163,7 +165,7 @@ export const HelpCenterPage: React.FC = () => {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors"
             >
-              <span>Telegram yordam boti</span>
+              <span>{t('help_telegram_bot')}</span>
             </a>
           </div>
         </div>

@@ -39,6 +39,7 @@ public class SecurityConfig {
     private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
     private final SseTicketAuthenticationFilter sseTicketAuthenticationFilter;
     private final RateLimitingFilter rateLimitingFilter;
+    private final uz.kidstoon.api.security.JwtTokenProvider jwtTokenProvider;
 
     @Value("${kidstoon.security.cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://localhost:80,https://app.kidstoon.uz,https://admin.kidstoon.uz}")
     private String allowedOrigins;
@@ -90,6 +91,21 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/staff/**").hasRole("STAFF")
                         .anyRequest().authenticated()
                 )
+                // Unauthenticated requests must yield 401 (not Spring's default 403) so clients can refresh tokens.
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                    // A valid token that lacks the required role (e.g. tenant token on /staff/**) is 403, not 401.
+                    String authz = request.getHeader("Authorization");
+                    boolean validToken = authz != null && authz.startsWith("Bearer ") && jwtTokenProvider.validateToken(authz.substring(7));
+                    response.setStatus(validToken ? jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN : jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/problem+json");
+                    response.setCharacterEncoding("UTF-8");
+                    response.setHeader("WWW-Authenticate", "Bearer");
+                    response.getWriter().write("{\"type\":\"https://kidstoon.uz/errors/" + (validToken ? "forbidden" : "unauthorized")
+                            + "\",\"title\":\"" + (validToken ? "FORBIDDEN" : "UNAUTHORIZED")
+                            + "\",\"status\":" + (validToken ? 403 : 401)
+                            + ",\"errorCode\":\"" + (validToken ? "AUTH_403" : "AUTH_401") + "\",\"instance\":\""
+                            + request.getRequestURI().replace("\"", "") + "\"}");
+                }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(sseTicketAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

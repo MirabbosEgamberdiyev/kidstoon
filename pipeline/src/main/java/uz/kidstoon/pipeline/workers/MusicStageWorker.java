@@ -215,6 +215,7 @@ public class MusicStageWorker {
                             .previousStatus(prevStatus)
                             .newStatus(job.getStatus())
                             .message(readyForImages ? "Musiqa va qo‘shiq tayyorlandi" : "Musiqa tayyorlandi, qahramonlar kutilmoqda")
+                            .messageCode(readyForImages ? "job.music.ready" : "job.music.waiting")
                             .progressPercent(readyForImages ? 45 : 30)
                             .build()
             );

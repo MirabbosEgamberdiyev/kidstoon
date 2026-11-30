@@ -54,6 +54,10 @@ public class AuthService {
             throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "Creators must be at least 18 years of age. Kids are viewers and may not create accounts.");
         }
 
+        if (!request.isTermsAccepted()) {
+            throw new KidsToonException(ErrorCode.VALIDATION_FAILED, "Terms of Service must be accepted to create an account.");
+        }
+
         if (userRepository.existsByEmailIgnoreCase(request.getEmail())) {
             throw new KidsToonException(ErrorCode.CONFLICT, "Unable to create account with the provided details");
         }

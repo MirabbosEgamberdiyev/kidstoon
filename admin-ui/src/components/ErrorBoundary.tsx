@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertOctagon, RefreshCw } from 'lucide-react';
+import { getStoredLocale, translate } from '../i18n';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -15,7 +16,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'Unexpected admin portal error',
+      errorMessage: error.message || translate(getStoredLocale(), 'layout.error.default'),
     };
   }
 
@@ -36,7 +37,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <div className="w-12 h-12 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center mx-auto">
               <AlertOctagon className="w-6 h-6" />
             </div>
-            <h1 className="text-lg font-bold text-white">Staff Console Render Error</h1>
+            <h1 className="text-lg font-bold text-white">{translate(getStoredLocale(), 'layout.error.title')}</h1>
             <p className="text-xs text-slate-400 break-words">{this.state.errorMessage}</p>
             <button
               type="button"
@@ -44,7 +45,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Return to Overview</span>
+              <span>{translate(getStoredLocale(), 'layout.error.return')}</span>
             </button>
           </div>
         </div>

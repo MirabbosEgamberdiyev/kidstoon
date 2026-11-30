@@ -24,18 +24,18 @@ export const PricingPage: React.FC = () => {
     {
       id: 'free',
       name: t('plan_free'),
-      badge: 'Sinov',
+      badge: t('misc_price_free_badge'),
       priceUZS: 0,
       priceUSD: 0,
-      credits: '30 kredit',
-      videos: '1 ta sinov video',
+      credits: t('misc_price_free_credits'),
+      videos: t('misc_price_free_videos'),
       features: [
-        '30 bepul kredit bir martalik',
-        '720p HD render sifati',
-        'Standart ovoz sintezi',
-        'Suv belgisi (Watermark) bilan',
-        '16:9 va 9:16 Shorts formati',
-        'Hamjamiyat yordami',
+        t('misc_price_free_f1'),
+        t('misc_price_free_f2'),
+        t('misc_price_free_f3'),
+        t('misc_price_free_f4'),
+        t('misc_price_free_f5'),
+        t('misc_price_free_f6'),
       ],
       cta: t('btn_start_free'),
       highlight: false,
@@ -43,63 +43,63 @@ export const PricingPage: React.FC = () => {
     {
       id: 'creator',
       name: t('plan_creator'),
-      badge: 'Eng ommabop',
+      badge: t('misc_price_creator_badge'),
       priceUZS: isAnnual ? 119000 : 149000,
       priceUSD: isAnnual ? 12 : 15,
-      credits: '500 kredit / oy',
-      videos: '10-15 ta to‘liq video',
+      credits: t('misc_price_creator_credits'),
+      videos: t('misc_price_creator_videos'),
       features: [
-        '500 oylik kredit',
-        '1080p Full HD render',
-        'Suv belgisiz (No Watermark)',
-        'To‘liq tijoriy litsenziya',
-        'Doimiy qahramonlar (Character consistency)',
-        'YouTube ga 1-bosishda yuklash',
-        'O‘zbekcha she’riy qofiyalash',
-        'Tezkor elektron pochta yordami',
+        t('misc_price_creator_f1'),
+        t('misc_price_creator_f2'),
+        t('misc_price_creator_f3'),
+        t('misc_price_creator_f4'),
+        t('misc_price_creator_f5'),
+        t('misc_price_creator_f6'),
+        t('misc_price_creator_f7'),
+        t('misc_price_creator_f8'),
       ],
-      cta: 'Creator rejasini tanlash',
+      cta: t('misc_price_creator_cta'),
       highlight: true,
     },
     {
       id: 'studio',
       name: t('plan_studio'),
-      badge: 'Professional',
+      badge: t('misc_price_studio_badge'),
       priceUZS: isAnnual ? 319000 : 399000,
       priceUSD: isAnnual ? 32 : 39,
-      credits: '1,800 kredit / oy',
-      videos: '40-50 ta to‘liq video',
+      credits: t('misc_price_studio_credits'),
+      videos: t('misc_price_studio_videos'),
       features: [
-        '1,800 oylik kredit',
-        '4K Ultra HD render sifati',
-        'Ustuvor GPU render navbati (Priority queue)',
-        'Bir nechta YouTube kanallarini ulash (5 tagacha)',
-        'Sahnalarni granular tahrirlash',
-        'Maxsus ovoz modellari',
-        'Jamoa a’zolari (3 tagacha foydalanuvchi)',
-        '24/7 Telegram & Telefon yordami',
+        t('misc_price_studio_f1'),
+        t('misc_price_studio_f2'),
+        t('misc_price_studio_f3'),
+        t('misc_price_studio_f4'),
+        t('misc_price_studio_f5'),
+        t('misc_price_studio_f6'),
+        t('misc_price_studio_f7'),
+        t('misc_price_studio_f8'),
       ],
-      cta: 'Studio rejasini tanlash',
+      cta: t('misc_price_studio_cta'),
       highlight: false,
     },
     {
       id: 'enterprise',
       name: t('plan_enterprise'),
-      badge: 'Studiyalar uchun',
+      badge: t('misc_price_ent_badge'),
       priceUZS: 0,
       priceUSD: 0,
       isCustom: true,
-      credits: 'Cheksiz / Moslashuvchan',
-      videos: '100+ ta video / oy',
+      credits: t('misc_price_ent_credits'),
+      videos: t('misc_price_ent_videos'),
       features: [
-        'Cheksiz yoki maxsus kredit hajmi',
-        'Maxsus AI modellarini o‘rgatish (Fine-tuning)',
-        'Cheksiz YouTube kanallari integratsiyasi',
-        'Maxsus API kalitlari va webhooklar',
-        'Alohida korporativ server (Dedicated GPU)',
-        'Shaxsiy hisob menejeri va SLA 99.9%',
+        t('misc_price_ent_f1'),
+        t('misc_price_ent_f2'),
+        t('misc_price_ent_f3'),
+        t('misc_price_ent_f4'),
+        t('misc_price_ent_f5'),
+        t('misc_price_ent_f6'),
       ],
-      cta: 'Bog‘lanish',
+      cta: t('misc_price_ent_cta'),
       highlight: false,
     },
   ];
@@ -108,12 +108,12 @@ export const PricingPage: React.FC = () => {
   const creditsNeeded = videoCount * 40;
   const recommendedPlan =
     creditsNeeded <= 30
-      ? 'Free'
+      ? t('plan_free')
       : creditsNeeded <= 500
-      ? 'Creator'
+      ? t('plan_creator')
       : creditsNeeded <= 1800
-      ? 'Studio'
-      : 'Enterprise';
+      ? t('plan_studio')
+      : t('plan_enterprise');
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
@@ -126,7 +126,7 @@ export const PricingPage: React.FC = () => {
             {t('pricing_title')}
           </h1>
           <p className="text-base sm:text-lg text-slate-600 dark:text-slate-400">
-            {t('pricing_subtitle')}. Kredit karta kiritmasdan bepul boshlang.
+            {t('pricing_subtitle')}. {t('misc_price_no_card')}
           </p>
 
           {/* Toggle Switches */}
@@ -141,7 +141,7 @@ export const PricingPage: React.FC = () => {
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
-                UZS (So'm)
+                {t('misc_price_cur_uzs')}
               </button>
               <button
                 onClick={() => setCurrency('USD')}
@@ -165,7 +165,7 @@ export const PricingPage: React.FC = () => {
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
-                Oylik to'lov
+                {t('misc_price_monthly')}
               </button>
               <button
                 onClick={() => setIsAnnual(true)}
@@ -175,9 +175,9 @@ export const PricingPage: React.FC = () => {
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
-                <span>Yillik to'lov</span>
+                <span>{t('misc_price_annual')}</span>
                 <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 text-[10px]">
-                  -20% Chegirma
+                  {t('misc_price_discount')}
                 </span>
               </button>
             </div>
@@ -217,18 +217,18 @@ export const PricingPage: React.FC = () => {
                 <div className="mb-4">
                   {plan.isCustom ? (
                     <div className="text-3xl font-black text-slate-900 dark:text-white">
-                      Kelishilgan
+                      {t('misc_price_custom')}
                     </div>
                   ) : (
                     <div className="flex items-baseline gap-1">
                       <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
                         {currency === 'UZS'
-                          ? plan.priceUZS.toLocaleString() + " so'm"
+                          ? plan.priceUZS.toLocaleString() + ' ' + t('misc_price_currency_suffix')
                           : '$' + plan.priceUSD}
                       </span>
                       {plan.priceUZS > 0 && (
                         <span className="text-xs text-slate-400 font-semibold">
-                          /oy
+                          {t('misc_price_per_month')}
                         </span>
                       )}
                     </div>
@@ -239,7 +239,7 @@ export const PricingPage: React.FC = () => {
                 </div>
 
                 <div className="py-3 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-300 mb-6">
-                  Taxminan: <span className="font-bold text-slate-900 dark:text-white">{plan.videos}</span>
+                  {t('misc_price_approx')} <span className="font-bold text-slate-900 dark:text-white">{plan.videos}</span>
                 </div>
 
                 {/* Features List */}
@@ -274,21 +274,21 @@ export const PricingPage: React.FC = () => {
             <div className="text-center space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-bold">
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Interaktiv kalkulyator</span>
+                <span>{t('misc_price_calc_badge')}</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-                Oyiga qancha multfilm chiqarmoqchisiz?
+                {t('misc_price_calc_title')}
               </h2>
               <p className="text-sm text-slate-500">
-                Slayderni siljiting va sizga mos keladigan optimal reja va xarajatni bilib oling.
+                {t('misc_price_calc_desc')}
               </p>
             </div>
 
             <div className="space-y-4 pt-4">
               <div className="flex justify-between items-center text-sm font-bold">
-                <span>Oylik videolar soni:</span>
+                <span>{t('misc_price_calc_count_label')}</span>
                 <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
-                  {videoCount} ta video
+                  {videoCount} {t('misc_price_calc_count_value')}
                 </span>
               </div>
 
@@ -302,19 +302,19 @@ export const PricingPage: React.FC = () => {
               />
 
               <div className="flex justify-between text-xs text-slate-400 font-semibold">
-                <span>1 ta video (havaskor)</span>
-                <span>25 ta (faol kanal)</span>
-                <span>60+ ta (studiya)</span>
+                <span>{t('misc_price_calc_min')}</span>
+                <span>{t('misc_price_calc_mid')}</span>
+                <span>{t('misc_price_calc_max')}</span>
               </div>
             </div>
 
             <div className="p-6 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Kerakli kredit: ~{creditsNeeded} kredit
+                  {t('misc_price_calc_credits')}{creditsNeeded} {t('misc_credit_unit')}
                 </div>
                 <div className="text-lg font-bold text-slate-900 dark:text-white">
-                  Tavsiya etilgan reja:{' '}
+                  {t('misc_price_calc_recommended')}{' '}
                   <span className="text-indigo-600 dark:text-indigo-400 font-black">
                     {recommendedPlan}
                   </span>
@@ -325,7 +325,7 @@ export const PricingPage: React.FC = () => {
                 to="/signup"
                 className="flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow hover:bg-indigo-700 transition-all"
               >
-                <span>Ushbu reja bilan boshlash</span>
+                <span>{t('misc_price_calc_cta')}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -337,13 +337,13 @@ export const PricingPage: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-sm">
               <CreditCard className="w-5 h-5" />
-              <span>Qulay to'lov tizimlari</span>
+              <span>{t('misc_price_pay_badge')}</span>
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-              O'zbekiston va butun dunyo bo'ylab to'lovlar
+              {t('misc_price_pay_title')}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Biz O'zbekistondagi barcha asosiy to'lov tizimlarini (Payme, Click, Uzum Bank) va xalqaro bank kartalarini (Visa, Mastercard, Stripe) qo'llab-quvvatlaymiz. Barcha to'lovlar PCI-DSS sertifikatlangan shifrlangan shlyuzlar orqali amalga oshiriladi.
+              {t('misc_price_pay_desc')}
             </p>
           </div>
 
@@ -353,10 +353,10 @@ export const PricingPage: React.FC = () => {
             </div>
             <div className="space-y-1 text-center sm:text-left">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                7 kunlik pulni qaytarish kafolati
+                {t('misc_price_guarantee_title')}
               </h4>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Agar xizmat sifati sizni qanoatlantirmasa, obunaning birinchi 7 kuni ichida murojaat qiling va mablag'ingizni 100% qaytarib oling.
+                {t('misc_price_guarantee_desc')}
               </p>
             </div>
           </div>

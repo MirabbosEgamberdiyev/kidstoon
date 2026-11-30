@@ -1,9 +1,13 @@
 import React from 'react';
 import { useStaffAuth } from '../../context/StaffAuthContext';
 import { LogOut, Shield, User, Clock } from 'lucide-react';
+import { useTranslation } from '../../i18n';
+import type { TranslationKey } from '../../i18n';
+import { LanguageSwitcher } from '../LanguageSwitcher';
 
 export const Header: React.FC = () => {
   const { staff, logout } = useStaffAuth();
+  const { t, formatTime } = useTranslation();
 
   const getRoleBadgeColor = (role?: string) => {
     switch (role) {
@@ -24,14 +28,15 @@ export const Header: React.FC = () => {
     <header className="h-16 border-b border-slate-800 bg-slate-900/60 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center space-x-3">
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded">
-          KidsToon Studio Operator Backoffice
+          {t('layout.operatorBackoffice')}
         </span>
       </div>
 
-      <div className="flex items-center space-x-5">
+      <div className="flex items-center space-x-3 sm:space-x-5">
+        <LanguageSwitcher />
         <div className="hidden md:flex items-center space-x-2 text-xs text-slate-400">
           <Clock className="w-3.5 h-3.5 text-slate-500" />
-          <span>UTC {new Date().toISOString().substring(11, 16)}</span>
+          <span>{t('layout.clock', { time: formatTime(new Date()) })}</span>
         </div>
 
         {staff && (
@@ -47,18 +52,19 @@ export const Header: React.FC = () => {
                     staff.role
                   )}`}
                 >
-                  {staff.role}
+                  {t(`staff.role.${staff.role}` as TranslationKey)}
                 </span>
                 <span className="text-[10px] text-emerald-400 flex items-center space-x-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>MFA ACTIVE</span>
+                  <span>{t('layout.mfaActive')}</span>
                 </span>
               </div>
             </div>
 
             <button
               onClick={logout}
-              title="Sign out of backoffice"
+              title={t('layout.signOut')}
+              aria-label={t('layout.signOut')}
               className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800/60 rounded-lg transition ml-2"
             >
               <LogOut className="w-4 h-4" />

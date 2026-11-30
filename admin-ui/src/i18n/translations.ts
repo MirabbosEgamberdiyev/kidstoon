@@ -1,6 +1,25 @@
+import { common } from './pages/common';
+import { layout } from './pages/layout';
+import { login } from './pages/login';
+import { overview } from './pages/overview';
+import { tenants } from './pages/tenants';
+import { users } from './pages/users';
+import { jobs } from './pages/jobs';
+import { moderation } from './pages/moderation';
+import { providers } from './pages/providers';
+import { youtube } from './pages/youtube';
+import { payments } from './pages/payments';
+import { plans } from './pages/plans';
+import { content } from './pages/content';
+import { announcements } from './pages/announcements';
+import { featureFlags } from './pages/featureFlags';
+import { auditLogs } from './pages/auditLogs';
+import { systemSettings } from './pages/systemSettings';
+import { staff } from './pages/staff';
+
 export type Locale = 'uz' | 'en' | 'ru';
 
-export const translations = {
+const baseTranslations = {
   uz: {
     appTitle: 'KidsToon Studio',
     dashboard: 'Bosh sahifa',
@@ -107,3 +126,73 @@ export const translations = {
     syntheticMedia: 'Синтетический контент (AI)',
   },
 };
+
+export const translations = {
+  uz: {
+    ...baseTranslations.uz,
+    ...common.uz,
+    ...layout.uz,
+    ...login.uz,
+    ...overview.uz,
+    ...tenants.uz,
+    ...users.uz,
+    ...jobs.uz,
+    ...moderation.uz,
+    ...providers.uz,
+    ...youtube.uz,
+    ...payments.uz,
+    ...plans.uz,
+    ...content.uz,
+    ...announcements.uz,
+    ...featureFlags.uz,
+    ...auditLogs.uz,
+    ...systemSettings.uz,
+    ...staff.uz,
+  },
+  ru: {
+    ...baseTranslations.ru,
+    ...common.ru,
+    ...layout.ru,
+    ...login.ru,
+    ...overview.ru,
+    ...tenants.ru,
+    ...users.ru,
+    ...jobs.ru,
+    ...moderation.ru,
+    ...providers.ru,
+    ...youtube.ru,
+    ...payments.ru,
+    ...plans.ru,
+    ...content.ru,
+    ...announcements.ru,
+    ...featureFlags.ru,
+    ...auditLogs.ru,
+    ...systemSettings.ru,
+    ...staff.ru,
+  },
+  en: {
+    ...baseTranslations.en,
+    ...common.en,
+    ...layout.en,
+    ...login.en,
+    ...overview.en,
+    ...tenants.en,
+    ...users.en,
+    ...jobs.en,
+    ...moderation.en,
+    ...providers.en,
+    ...youtube.en,
+    ...payments.en,
+    ...plans.en,
+    ...content.en,
+    ...announcements.en,
+    ...featureFlags.en,
+    ...auditLogs.en,
+    ...systemSettings.en,
+    ...staff.en,
+  },
+};
+
+export type TranslationKey = keyof typeof translations.uz;
+export const LOCALES: Locale[] = ['uz', 'ru', 'en'];
+export const DEFAULT_LOCALE: Locale = 'uz';

@@ -21,11 +21,11 @@ public class AuthDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class LoginRequest {
-        @NotBlank(message = "Email must not be blank")
-        @Email(message = "Email must be valid")
+        @NotBlank(message = "{validation.email.required}")
+        @Email(message = "{validation.email.invalid}")
         private String email;
 
-        @NotBlank(message = "Password must not be blank")
+        @NotBlank(message = "{validation.password.required}")
         private String password;
     }
 
@@ -34,24 +34,24 @@ public class AuthDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SignUpRequest {
-        @NotBlank(message = "Email must not be blank")
-        @Email(message = "Email must be valid")
+        @NotBlank(message = "{validation.email.required}")
+        @Email(message = "{validation.email.invalid}")
         private String email;
 
-        @NotBlank(message = "Password must not be blank")
-        @Size(min = 8, message = "Password must be at least 8 characters")
+        @NotBlank(message = "{validation.password.required}")
+        @Size(min = 8, message = "{validation.password.size}")
         private String password;
 
-        @NotBlank(message = "Display name must not be blank")
+        @NotBlank(message = "{validation.displayName.required}")
         private String displayName;
 
         private String tenantName;
 
         @Builder.Default
-        private boolean ageConfirmed18Plus = true;
+        private boolean ageConfirmed18Plus = false;
 
         @Builder.Default
-        private boolean termsAccepted = true;
+        private boolean termsAccepted = false;
 
         @Builder.Default
         private boolean marketingConsent = false;
@@ -62,14 +62,14 @@ public class AuthDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class CreateUserRequest {
-        @NotBlank(message = "Email must not be blank")
-        @Email(message = "Email must be valid")
+        @NotBlank(message = "{validation.email.required}")
+        @Email(message = "{validation.email.invalid}")
         private String email;
 
-        @NotBlank(message = "Password must not be blank")
+        @NotBlank(message = "{validation.password.required}")
         private String password;
 
-        @NotBlank(message = "Display name must not be blank")
+        @NotBlank(message = "{validation.displayName.required}")
         private String displayName;
 
         private uz.kidstoon.common.enums.UserRole role;

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { ToggleLeft, ToggleRight, Sparkles, Film, Mic, Wrench } from 'lucide-react';
+import { useTranslation } from '../i18n';
 
 export const FeatureFlagsPage: React.FC = () => {
+  const { t } = useTranslation();
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
@@ -37,23 +39,23 @@ export const FeatureFlagsPage: React.FC = () => {
 
   const flagDescriptions: Record<string, { title: string; desc: string; icon: React.ElementType }> = {
     ENABLE_4K_RENDER: {
-      title: '4K Ultra HD Rendering Pipeline',
-      desc: 'Enables Studio & Enterprise tenants to render high-resolution 3840x2160 episodes.',
+      title: t('flags.ENABLE_4K_RENDER.title'),
+      desc: t('flags.ENABLE_4K_RENDER.desc'),
       icon: Film,
     },
     BETA_VOICE_CLONING: {
-      title: 'Custom Character Voice Cloning (Beta)',
-      desc: 'Allows creators to upload voice audio seeds for neural vocal cloning.',
+      title: t('flags.BETA_VOICE_CLONING.title'),
+      desc: t('flags.BETA_VOICE_CLONING.desc'),
       icon: Mic,
     },
     AUTO_YOUTUBE_SHORTS: {
-      title: 'Simultaneous YouTube Shorts Generation',
-      desc: 'Automatically slices and reformats 16:9 scenes into 9:16 vertical Shorts.',
+      title: t('flags.AUTO_YOUTUBE_SHORTS.title'),
+      desc: t('flags.AUTO_YOUTUBE_SHORTS.desc'),
       icon: Sparkles,
     },
     MAINTENANCE_MODE: {
-      title: 'Global Read-Only Maintenance Mode',
-      desc: 'Restricts video generation and credit top-ups during scheduled database maintenance.',
+      title: t('flags.MAINTENANCE_MODE.title'),
+      desc: t('flags.MAINTENANCE_MODE.desc'),
       icon: Wrench,
     },
   };
@@ -62,21 +64,21 @@ export const FeatureFlagsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Dynamic Feature Flags</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('flags.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Toggle platform capabilities, beta modules, and emergency circuit breakers at runtime without redeploying.
+            {t('flags.subtitle')}
           </p>
         </div>
       </div>
 
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm divide-y divide-slate-800/80">
         {isLoading ? (
-          <div className="p-8 text-center text-slate-500 text-sm">Loading feature flags...</div>
+          <div className="p-8 text-center text-slate-500 text-sm">{t('flags.loading')}</div>
         ) : (
           Object.entries(flags).map(([key, enabled]) => {
             const meta = flagDescriptions[key] || {
               title: key,
-              desc: 'Runtime feature flag control',
+              desc: t('flags.defaultDesc'),
               icon: ToggleLeft,
             };
             const Icon = meta.icon;
@@ -112,12 +114,12 @@ export const FeatureFlagsPage: React.FC = () => {
                 >
                   {enabled ? (
                     <>
-                      <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Enabled</span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">{t('common.enabled')}</span>
                       <ToggleRight className="w-6 h-6 text-indigo-400" />
                     </>
                   ) : (
                     <>
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Disabled</span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{t('common.disabled')}</span>
                       <ToggleLeft className="w-6 h-6 text-slate-500" />
                     </>
                   )}

@@ -19,6 +19,8 @@ public class JobStatusChangedEvent implements Serializable {
     private JobStatus previousStatus;
     private JobStatus newStatus;
     private String message;
+    /** Stable i18n code (see i18n bundles, e.g. job.script.planned); clients/SSE localize it per viewer. */
+    private String messageCode;
     private int progressPercent;
     @Builder.Default
     private Instant timestamp = Instant.now();

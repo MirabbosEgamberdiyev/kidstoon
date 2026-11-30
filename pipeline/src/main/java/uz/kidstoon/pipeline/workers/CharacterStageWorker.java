@@ -252,6 +252,7 @@ public class CharacterStageWorker {
                             .message(readyForImages
                                     ? "Qahramonlar va musiqa tayyorlandi"
                                     : "Qahramonlar ko‘rinishi tayyorlandi")
+                            .messageCode(readyForImages ? "job.character.ready" : "job.character.waiting")
                             .progressPercent(readyForImages ? 45 : 30)
                             .build()
             );

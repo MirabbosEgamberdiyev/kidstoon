@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Cookie, Settings2, Check, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from '../i18n';
 
 export interface CookiePreferences {
   necessary: boolean;
@@ -12,6 +13,7 @@ export interface CookiePreferences {
 const STORAGE_KEY = 'kidstoon_cookie_consent_v1';
 
 export const CookieConsentBanner: React.FC = () => {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [analytics, setAnalytics] = useState(false);
@@ -82,33 +84,33 @@ export const CookieConsentBanner: React.FC = () => {
               </div>
               <div className="flex-1">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">
-                  Cookie va Maxfiylik sozlamalari
+                  {t('consent_title')}
                 </h3>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  KidsToon Studio platformasi xavfsizlik va xizmat sifatini ta'minlash uchun cookie fayllardan foydalanadi. O'zbekiston Respublikasining "Shaxsiy ma'lumotlar to'g'risida"gi Qonuni va GDPR talablariga muvofiq, analitik cookie'lar faqat sizning roziligingiz bilan ishga tushiriladi.{' '}
+                  {t('consent_body')}{' '}
                   <Link to="/privacy" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">
-                    Maxfiylik siyosati
+                    {t('consent_privacy_link')}
                   </Link>
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <button
                     onClick={handleAcceptAll}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+                    className="min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
                   >
-                    Barchasini qabul qilish
+                    {t('consent_accept_all')}
                   </button>
                   <button
                     onClick={handleRejectNonEssential}
-                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                    className="min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                   >
-                    Faqat zaruriylar
+                    {t('consent_necessary_only')}
                   </button>
                   <button
                     onClick={() => setShowModal(true)}
                     className="px-3 py-2 text-xs font-medium rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1.5"
                   >
                     <Settings2 className="w-3.5 h-3.5" />
-                    Sozlash
+                    {t('consent_customize')}
                   </button>
                 </div>
               </div>
@@ -125,7 +127,7 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-indigo-600" />
                 <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                  Cookie sozlamalarini boshqarish
+                  {t('consent_modal_title')}
                 </h3>
               </div>
               <button
@@ -141,14 +143,14 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs text-slate-900 dark:text-white">
-                    Zaruriy cookie'lar (Majburiy)
+                    {t('consent_necessary_title')}
                   </span>
                   <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 rounded-full">
-                    Doimo faol
+                    {t('consent_always_on')}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Autentifikatsiya, xavfsizlik, CSRF himoyasi va sessiyani boshqarish uchun texnik jihatdan zarur bo'lgan cookie fayllar. O'chirib bo'lmaydi.
+                  {t('consent_necessary_desc')}
                 </p>
               </div>
 
@@ -156,7 +158,7 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs text-slate-900 dark:text-white">
-                    Analitika va unumdorlik cookie'lari
+                    {t('consent_analytics_title')}
                   </span>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -169,7 +171,7 @@ export const CookieConsentBanner: React.FC = () => {
                   </label>
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Saytdan qanday foydalanilayotganini tushunish, xatoliklarni aniqlash va yuklanish tezligini oshirish uchun anonim telemetriya yig'ishga ruxsat beradi.
+                  {t('consent_analytics_desc')}
                 </p>
               </div>
 
@@ -177,7 +179,7 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-xs text-slate-900 dark:text-white">
-                    Tavsiyalar va marketing cookie'lari
+                    {t('consent_marketing_title')}
                   </span>
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -190,7 +192,7 @@ export const CookieConsentBanner: React.FC = () => {
                   </label>
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Yangi multfilm andozalari, aksiyalar va foydalanuvchi qiziqishlariga mos funksiyalarni ko'rsatish uchun foydalaniladi.
+                  {t('consent_marketing_desc')}
                 </p>
               </div>
             </div>
@@ -198,16 +200,16 @@ export const CookieConsentBanner: React.FC = () => {
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
                 onClick={handleRejectNonEssential}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
               >
-                Faqat zaruriylar
+                {t('consent_necessary_only')}
               </button>
               <button
                 onClick={handleSaveCustom}
-                className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-1.5"
+                className="min-h-[44px] md:min-h-0 px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
-                Tanlovni saqlash
+                {t('consent_save')}
               </button>
             </div>
           </div>

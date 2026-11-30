@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { Home, ArrowLeft, Sparkles } from 'lucide-react';
 import { Navbar } from '../../components/Navbar';
 import { Footer } from '../../components/Footer';
+import { useTranslation } from '../../i18n';
 
 export const NotFoundPage: React.FC = () => {
+  const { t } = useTranslation();
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100">
       <Navbar />
@@ -17,10 +19,10 @@ export const NotFoundPage: React.FC = () => {
 
           <div className="space-y-2">
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Sahifa topilmadi
+              {t('notfound_title')}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 max-w-sm mx-auto">
-              Siz qidirayotgan sahifa ko'chirilgan, o'chirilgan yoki manzili noto'g'ri kiritilgan bo'lishi mumkin.
+              {t('notfound_desc')}
             </p>
           </div>
 
@@ -30,7 +32,7 @@ export const NotFoundPage: React.FC = () => {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow hover:bg-indigo-700 transition-colors"
             >
               <Home className="w-4 h-4" />
-              <span>Bosh sahifaga qaytish</span>
+              <span>{t('notfound_back_home')}</span>
             </Link>
           </div>
         </div>

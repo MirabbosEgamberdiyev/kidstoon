@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { I18nProvider } from './i18n';
+import { I18nProvider, useTranslation } from './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -45,6 +45,7 @@ import { AnalyticsPage } from './pages/creator/AnalyticsPage';
 // Protected Route Guard
 export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
+  const { t } = useTranslation();
   const location = useLocation();
 
   if (isLoading) {
@@ -55,7 +56,7 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
             <Sparkles className="w-8 h-8" />
           </div>
           <p className="text-sm font-bold text-slate-500 animate-pulse">
-            KidsToon Studio yuklanmoqda...
+            {t('misc_loading_app')}
           </p>
         </div>
       </div>

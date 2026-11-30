@@ -1,9 +1,11 @@
 import React from 'react';
 import { useStaffAuth } from '../../context/StaffAuthContext';
 import { Eye, XOctagon } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 
 export const ImpersonationBanner: React.FC = () => {
   const { impersonation, stopImpersonation } = useStaffAuth();
+  const { t } = useTranslation();
 
   if (!impersonation) return null;
 
@@ -12,9 +14,9 @@ export const ImpersonationBanner: React.FC = () => {
       <div className="flex items-center space-x-2">
         <Eye className="w-5 h-5 text-slate-900 animate-pulse" />
         <span>
-          <strong>READ-ONLY SUPPORT IMPERSONATION ACTIVE:</strong> Viewing tenant{' '}
+          <strong>{t('layout.imp.title')}</strong> {t('layout.imp.viewing')}{' '}
           <span className="font-bold underline">{impersonation.tenantName}</span> (ID: {impersonation.tenantId.substring(0, 8)}...).
-          Reason: <em>"{impersonation.reason}"</em>
+          {t('layout.imp.reason')} <em>"{impersonation.reason}"</em>
         </span>
       </div>
       <button
@@ -22,7 +24,7 @@ export const ImpersonationBanner: React.FC = () => {
         className="flex items-center space-x-1 bg-slate-950 text-amber-400 hover:bg-slate-900 px-3 py-1 rounded text-xs font-semibold transition"
       >
         <XOctagon className="w-4 h-4" />
-        <span>Exit Impersonation</span>
+        <span>{t('layout.imp.exit')}</span>
       </button>
     </div>
   );

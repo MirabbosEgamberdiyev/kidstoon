@@ -3,9 +3,11 @@ import { UserPlus, AlertCircle } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
+import { useTranslation } from '../../i18n';
 import { TenantMemberDto } from '../../types/api';
 
 export const TeamPage: React.FC = () => {
+  const { t } = useTranslation();
   const { activeTenant } = useAuth();
   const [members, setMembers] = useState<TenantMemberDto[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -23,7 +25,7 @@ export const TeamPage: React.FC = () => {
       const list = await apiClient<TenantMemberDto[]>('/tenants/members');
       setMembers(Array.isArray(list) ? list : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Jamoa a'zolarini yuklab bo'lmadi");
+      setError(err instanceof Error ? err.message : t('team_load_failed'));
     } finally {
       setLoadingList(false);
     }
@@ -48,7 +50,7 @@ export const TeamPage: React.FC = () => {
       setInviteEmail('');
       await loadMembers();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Taklifnoma yuborishda xatolik yuz berdi");
+      setError(err instanceof Error ? err.message : t('team_invite_failed'));
     } finally {
       setSubmitting(false);
     }
@@ -60,10 +62,10 @@ export const TeamPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Jamoa a’zolari (Workspace)
+              {t('team_title')}
             </h1>
             <p className="text-xs text-slate-500">
-              “{activeTenant?.name || 'Ishchi maydon'}” hamkasblari
+              “{activeTenant?.name || t('team_workspace_fallback')}” {t('team_colleagues_suffix')}
             </p>
           </div>
 
@@ -73,7 +75,7 @@ export const TeamPage: React.FC = () => {
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow transition-colors"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Yangi a’zo taklif qilish</span>
+            <span>{t('team_invite_btn')}</span>
           </button>
         </div>
 
@@ -89,9 +91,9 @@ export const TeamPage: React.FC = () => {
 
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           {loadingList ? (
-            <div className="p-8 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+            <div className="p-8 text-center text-xs text-slate-400">{t('team_loading')}</div>
           ) : members.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">Jamoa a’zolari topilmadi.</div>
+            <div className="p-8 text-center text-xs text-slate-400">{t('team_empty')}</div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {members.map((mem) => (
@@ -125,27 +127,27 @@ export const TeamPage: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Jamoaga a’zo taklif qilish
+                {t('team_modal_title')}
               </h3>
 
               <form onSubmit={handleInvite} className="space-y-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Elektron pochta manzili *
+                    {t('team_email_label')}
                   </label>
                   <input
                     type="email"
                     required
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="hamkasb@domain.uz"
+                    placeholder={t('team_email_ph')}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Rol
+                    {t('team_role_label')}
                   </label>
                   <select
                     value={inviteRole}
@@ -164,14 +166,14 @@ export const TeamPage: React.FC = () => {
                     onClick={() => setInviteModalOpen(false)}
                     className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold"
                   >
-                    Bekor qilish
+                    {t('team_cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
                     className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50"
                   >
-                    {submitting ? 'Yuborilmoqda...' : 'Taklif yuborish'}
+                    {submitting ? t('team_sending') : t('team_send')}
                   </button>
                 </div>
               </form>

@@ -1,6 +1,8 @@
 package uz.kidstoon.api.sse;
 
 import lombok.extern.slf4j.Slf4j;
+import uz.kidstoon.common.i18n.AppLocale;
+import uz.kidstoon.common.i18n.Messages;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -18,13 +20,24 @@ public class JobProgressSseEmitterRegistry {
 
     private final Map<UUID, List<SseEmitter>> emitterMap = new ConcurrentHashMap<>();
 
+    private final Map<SseEmitter, String> emitterLocales = new ConcurrentHashMap<>();
+
     private static final long DEFAULT_TIMEOUT_MS = 30 * 60 * 1000L; // 30 minutes
 
     /**
      * Registers a new SSE subscription for the specified job.
      */
     public SseEmitter register(UUID jobId) {
+        return register(jobId, null);
+    }
+
+    /**
+     * Registers a subscription whose status messages are localized to the given locale
+     * (Accept-Language value or tag; defaults to uz).
+     */
+    public SseEmitter register(UUID jobId, String locale) {
         SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT_MS);
+        emitterLocales.put(emitter, AppLocale.resolve(locale));
         emitterMap.computeIfAbsent(jobId, k -> new CopyOnWriteArrayList<>()).add(emitter);
 
         emitter.onCompletion(() -> removeEmitter(jobId, emitter));
@@ -38,7 +51,8 @@ public class JobProgressSseEmitterRegistry {
                     .data(SseProgressEvent.builder()
                             .eventType("CONNECTED")
                             .jobId(jobId)
-                            .message("Connected to job progress event stream")
+                            .code("sse.connected")
+                            .message(Messages.get(AppLocale.resolve(locale), "sse.connected"))
                             .build(), MediaType.APPLICATION_JSON));
         } catch (IOException e) {
             log.warn("Failed to send initial SSE connection event for job {}", jobId);
@@ -63,7 +77,7 @@ public class JobProgressSseEmitterRegistry {
             try {
                 emitter.send(SseEmitter.event()
                         .name(event.getEventType())
-                        .data(event, MediaType.APPLICATION_JSON));
+                        .data(localized(event, emitterLocales.get(emitter)), MediaType.APPLICATION_JSON));
             } catch (Exception e) {
                 deadEmitters.add(emitter);
             }
@@ -71,13 +85,37 @@ public class JobProgressSseEmitterRegistry {
 
         if (!deadEmitters.isEmpty()) {
             emitters.removeAll(deadEmitters);
+            deadEmitters.forEach(emitterLocales::remove);
             if (emitters.isEmpty()) {
                 emitterMap.remove(jobId);
             }
         }
     }
 
+    /** Returns a copy of the event whose message is resolved from its stable code in the subscriber locale. */
+    static SseProgressEvent localized(SseProgressEvent event, String locale) {
+        if (event.getCode() == null || event.getCode().isBlank()) {
+            return event;
+        }
+        String lang = AppLocale.resolve(locale);
+        if (!Messages.has(lang, event.getCode())) {
+            return event;
+        }
+        return SseProgressEvent.builder()
+                .eventType(event.getEventType())
+                .jobId(event.getJobId())
+                .jobStatus(event.getJobStatus())
+                .currentStage(event.getCurrentStage())
+                .stageStatus(event.getStageStatus())
+                .progressPercentage(event.getProgressPercentage())
+                .code(event.getCode())
+                .message(Messages.get(lang, event.getCode()))
+                .timestamp(event.getTimestamp())
+                .build();
+    }
+
     private void removeEmitter(UUID jobId, SseEmitter emitter) {
+        emitterLocales.remove(emitter);
         List<SseEmitter> emitters = emitterMap.get(jobId);
         if (emitters != null) {
             emitters.remove(emitter);
@@ -115,6 +153,7 @@ public class JobProgressSseEmitterRegistry {
 
             if (!dead.isEmpty()) {
                 emitters.removeAll(dead);
+                dead.forEach(emitterLocales::remove);
                 if (emitters.isEmpty()) {
                     emitterMap.remove(jobId);
                 }

@@ -24,6 +24,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     long countByTenantIdAndReadFalse(UUID tenantId);
 
+    @org.springframework.transaction.annotation.Transactional
     @Modifying
     @Query("UPDATE Notification n SET n.read = true WHERE n.tenant.id = :tenantId AND (n.user.id = :userId OR n.user IS NULL)")
     int markAllAsRead(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId);

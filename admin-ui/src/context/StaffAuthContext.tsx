@@ -13,6 +13,7 @@ import {
   setActiveImpersonation,
   ImpersonationState,
 } from '../api/client';
+import { getStoredLocale, translate } from '../i18n';
 
 interface StaffAuthContextType {
   staff: StaffUser | null;
@@ -72,7 +73,7 @@ export const StaffAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAccessToken(res.accessToken);
       setStaff(res.staff);
     } else {
-      throw new Error('Invalid MFA verification response');
+      throw new Error(translate(getStoredLocale(), 'layout.auth.invalidMfa'));
     }
   };
 
@@ -86,7 +87,7 @@ export const StaffAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAccessToken(res.accessToken);
       setStaff(res.staff);
     } else {
-      throw new Error('Invalid staff enrollment response');
+      throw new Error(translate(getStoredLocale(), 'layout.auth.invalidEnroll'));
     }
   };
 

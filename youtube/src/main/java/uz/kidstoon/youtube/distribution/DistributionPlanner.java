@@ -139,7 +139,7 @@ public class DistributionPlanner {
     }
 
     private String formatTitle(JsonNode scriptRoot, String lang, VideoFormat format) {
-        String baseTitle = "Quvnoq Multfilm";
+        String baseTitle = uz.kidstoon.common.i18n.Messages.get(lang, "youtube.defaultTitle");
         JsonNode perLang = scriptRoot.path("youtube").path("perLanguage");
         if (perLang.isArray()) {
             for (JsonNode node : perLang) {
@@ -167,8 +167,8 @@ public class DistributionPlanner {
             }
         }
 
-        // Add mandatory AI Synthetic Media disclosure
-        desc.append("[AI Content Disclosure: Ushbu bolalar musiqiy multfilmi KidsToon Studio sun'iy intellekt texnologiyasi yordamida yaratilgan]\n\n");
+        // Mandatory AI synthetic-media disclosure, in the video language
+        desc.append(uz.kidstoon.common.i18n.Messages.get(lang, "youtube.aiDisclosure")).append("\n\n");
 
         if (footer != null && !footer.isBlank()) {
             desc.append(footer);

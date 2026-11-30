@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { TrendingUp, Eye, ThumbsUp, AlertCircle, RefreshCw } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
 import { ChannelAnalyticsResponse, YouTubeChannelResponse } from '../../types/api';
 
 export const AnalyticsPage: React.FC = () => {
+  const { t, locale } = useTranslation();
+  const dateLocale = locale === 'ru' ? 'ru-RU' : locale === 'en' ? 'en-US' : 'uz-UZ';
   const [channels, setChannels] = useState<YouTubeChannelResponse[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string>('');
   const [analytics, setAnalytics] = useState<ChannelAnalyticsResponse | null>(null);
@@ -29,7 +32,7 @@ export const AnalyticsPage: React.FC = () => {
         }
       } catch (err: unknown) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Kanallarni yuklab bo‘lmadi');
+        setError(err instanceof Error ? err.message : t('ana_channels_load_error'));
         setLoading(false);
       }
     };
@@ -51,7 +54,7 @@ export const AnalyticsPage: React.FC = () => {
         setAnalytics(data);
       } catch (err: unknown) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Statistikani yuklab bo‘lmadi');
+        setError(err instanceof Error ? err.message : t('ana_load_error'));
       } finally {
         if (active) setLoading(false);
       }
@@ -71,7 +74,7 @@ export const AnalyticsPage: React.FC = () => {
       const data = await apiClient<ChannelAnalyticsResponse>(`/analytics/channel/${selectedChannelId}`);
       setAnalytics(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'YouTube Analytics sinxronizatsiyasi xato berdi');
+      setError(err instanceof Error ? err.message : t('ana_sync_error'));
     } finally {
       setSyncing(false);
     }
@@ -85,10 +88,10 @@ export const AnalyticsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Statistika va Tahlil
+              {t('ana_title')}
             </h1>
             <p className="text-xs text-slate-500">
-              YouTube kanallaringizdagi ko‘rishlar va auditoriya ko‘rsatkichlari
+              {t('ana_subtitle')}
             </p>
           </div>
 
@@ -97,7 +100,7 @@ export const AnalyticsPage: React.FC = () => {
               <select
                 value={selectedChannelId}
                 onChange={(e) => setSelectedChannelId(e.target.value)}
-                aria-label="Kanalni tanlash"
+                aria-label={t('ana_select_channel')}
                 className="text-xs font-semibold px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
               >
                 {channels.map((ch) => (
@@ -113,7 +116,7 @@ export const AnalyticsPage: React.FC = () => {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                <span>Sinxronlash</span>
+                <span>{t('ana_sync')}</span>
               </button>
             </div>
           )}
@@ -127,40 +130,40 @@ export const AnalyticsPage: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+          <div className="py-12 text-center text-xs text-slate-400">{t('ana_loading')}</div>
         ) : channels.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-            Statistika uchun avval YouTube kanalingizni ulang.
+            {t('ana_connect_first')}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
-                <span>Umumiy ko‘rishlar</span>
+                <span>{t('ana_total_views')}</span>
                 <Eye className="w-4 h-4 text-indigo-500" />
               </div>
               <div className="text-3xl font-black text-slate-900 dark:text-white mt-2">
-                {(analytics?.totalViews ?? 0).toLocaleString()}
+                {(analytics?.totalViews ?? 0).toLocaleString(dateLocale)}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
-                <span>Tomosha vaqti (daq)</span>
+                <span>{t('ana_watch_time')}</span>
                 <TrendingUp className="w-4 h-4 text-pink-500" />
               </div>
               <div className="text-3xl font-black text-slate-900 dark:text-white mt-2">
-                {Number(analytics?.totalWatchTimeMinutes ?? 0).toLocaleString()}
+                {Number(analytics?.totalWatchTimeMinutes ?? 0).toLocaleString(dateLocale)}
               </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
-                <span>Layklar / Obunachi</span>
+                <span>{t('ana_likes_subs')}</span>
                 <ThumbsUp className="w-4 h-4 text-amber-500" />
               </div>
               <div className="text-3xl font-black text-slate-900 dark:text-white mt-2">
-                {totalLikes.toLocaleString()} / +{analytics?.totalSubscribersGained ?? 0}
+                {totalLikes.toLocaleString(dateLocale)} / +{analytics?.totalSubscribersGained ?? 0}
               </div>
             </div>
           </div>
@@ -169,10 +172,10 @@ export const AnalyticsPage: React.FC = () => {
         <div className="p-6 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-1">
           <div className="font-bold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            <span>COPPA Bolalar Xavfsizligi</span>
+            <span>{t('ana_coppa_title')}</span>
           </div>
           <p>
-            “Made for Kids” sifatida belgilangan videolarda YouTube platformasi tomonidan izohlar avtomatik ravishda o‘chiriladi.
+            {t('ana_coppa_text')}
           </p>
         </div>
       </div>

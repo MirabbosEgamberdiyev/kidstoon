@@ -237,6 +237,14 @@ class AuthLockoutAndRefreshIT {
                 .isInstanceOf(KidsToonException.class)
                 .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain(existingEmail));
 
+        // Consent must be explicit: omitted flags default to false and are rejected
+        assertThatThrownBy(() -> authService.signUp(SignUpRequest.builder()
+                .email("noconsent-" + System.nanoTime() + "@test.local")
+                .password("StrongPass_2026!")
+                .displayName("No Consent")
+                .build(), "127.0.0.1", "JUnit"))
+                .isInstanceOf(KidsToonException.class);
+
         // Legacy m=16384 hash must automatically upgrade to m=19456 upon successful login
         Argon2PasswordEncoder legacyEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
         UserAccount user = userAccountRepository.findByEmailIgnoreCase(existingEmail).orElseThrow();

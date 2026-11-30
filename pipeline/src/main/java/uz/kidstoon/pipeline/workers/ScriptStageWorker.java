@@ -182,6 +182,7 @@ public class ScriptStageWorker {
                         .previousStatus(JobStatus.PENDING)
                         .newStatus(JobStatus.SCRIPT_READY)
                         .message("Stsenariy va qahramonlar rejalashtirildi")
+                        .messageCode("job.script.planned")
                         .progressPercent(15)
                         .build()
         );

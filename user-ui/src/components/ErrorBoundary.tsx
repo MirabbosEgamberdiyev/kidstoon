@@ -1,5 +1,22 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { translations } from '../i18n/translations';
+
+// Class components cannot use hooks (and this boundary sits outside I18nProvider),
+// so resolve the active locale directly from the same sources as the provider.
+const resolveLocale = (): 'uz' | 'ru' | 'en' => {
+  try {
+    const lang = new URLSearchParams(window.location.search).get('lang');
+    if (lang === 'uz' || lang === 'ru' || lang === 'en') return lang;
+    const saved = localStorage.getItem('kidstoon_locale');
+    return saved === 'ru' || saved === 'en' ? saved : 'uz';
+  } catch {
+    return 'uz';
+  }
+};
+
+const tr = (key: keyof typeof translations['uz']): string =>
+  translations[resolveLocale()][key] || translations.uz[key];
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -15,7 +32,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'Kutilmagan xatolik yuz berdi',
+      errorMessage: error.message || tr('errb_unexpected'),
     };
   }
 
@@ -39,7 +56,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-black">Sahifani yuklashda xatolik yuz berdi</h1>
+            <h1 className="text-xl font-black">{tr('errb_title')}</h1>
             <p className="text-xs text-slate-600 dark:text-slate-400 break-words">
               {this.state.errorMessage}
             </p>
@@ -49,7 +66,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Bosh sahifaga qaytish</span>
+              <span>{tr('errb_back_home')}</span>
             </button>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { SubscriptionPlan, PromoCode } from '../types';
+import { useTranslation } from '../i18n';
 import { Tag, Plus, CheckCircle2, XCircle, Layers, X, Sparkles } from 'lucide-react';
 
 export const PlansPromoPage: React.FC = () => {
+  const { t, formatDate, formatNumber, formatCurrency } = useTranslation();
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -59,9 +61,9 @@ export const PlansPromoPage: React.FC = () => {
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Subscription Plans &amp; Promo Codes</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('plans.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Configure tiered creator quotas, monthly credit bundles, and promotional campaign codes.
+            {t('plans.subtitle')}
           </p>
         </div>
 
@@ -70,7 +72,7 @@ export const PlansPromoPage: React.FC = () => {
           className="flex items-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition"
         >
           <Plus className="w-4 h-4" />
-          <span>Create Promo Code</span>
+          <span>{t('plans.createPromo')}</span>
         </button>
       </div>
 
@@ -78,7 +80,7 @@ export const PlansPromoPage: React.FC = () => {
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
         <div className="flex items-center space-x-2 border-b border-slate-800 pb-4 mb-6">
           <Layers className="w-5 h-5 text-indigo-400" />
-          <h2 className="text-base font-semibold text-white">Configured Subscription Tiers</h2>
+          <h2 className="text-base font-semibold text-white">{t('plans.tiers.title')}</h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -90,30 +92,32 @@ export const PlansPromoPage: React.FC = () => {
               <div>
                 <span className="text-xs uppercase font-bold text-indigo-400">{plan.name}</span>
                 <div className="text-xl font-bold text-white mt-1">
-                  {plan.priceUzs > 0 ? `${plan.priceUzs.toLocaleString()} UZS` : 'Free'}
+                  {plan.priceUzs > 0 ? t('plans.priceUzs', { amount: formatNumber(plan.priceUzs) }) : t('plans.free')}
                 </div>
                 <div className="text-xs text-slate-400">
-                  {plan.priceUsd > 0 ? `$${plan.priceUsd} USD / mo` : 'No credit card needed'}
+                  {plan.priceUsd > 0
+                    ? t('plans.priceUsd', { amount: formatCurrency(plan.priceUsd, 'USD') })
+                    : t('plans.noCard')}
                 </div>
               </div>
 
               <div className="space-y-2 text-xs border-t border-slate-800 pt-3">
                 <div className="flex justify-between text-slate-300">
-                  <span>Monthly Credits:</span>
+                  <span>{t('plans.monthlyCredits')}</span>
                   <span className="font-bold text-amber-400">{plan.monthlyCredits}</span>
                 </div>
                 <div className="flex justify-between text-slate-300">
-                  <span>Max Channels:</span>
+                  <span>{t('plans.maxChannels')}</span>
                   <span className="font-semibold text-white">{plan.maxChannels}</span>
                 </div>
                 <div className="flex justify-between text-slate-300">
-                  <span>Daily Uploads:</span>
-                  <span className="font-semibold text-white">{plan.maxDailyUploads} / day</span>
+                  <span>{t('plans.dailyUploads')}</span>
+                  <span className="font-semibold text-white">{t('plans.perDay', { count: plan.maxDailyUploads })}</span>
                 </div>
                 <div className="flex justify-between text-slate-300">
-                  <span>KidsToon Watermark:</span>
+                  <span>{t('plans.watermark')}</span>
                   <span className={plan.watermark ? 'text-amber-400 font-semibold' : 'text-slate-500'}>
-                    {plan.watermark ? 'Yes (720p)' : 'None (1080p/4K)'}
+                    {plan.watermark ? t('plans.watermark.yes') : t('plans.watermark.no')}
                   </span>
                 </div>
               </div>
@@ -136,34 +140,34 @@ export const PlansPromoPage: React.FC = () => {
         <div className="p-5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <Tag className="w-5 h-5 text-amber-400" />
-            <h2 className="text-base font-semibold text-white">Active Promo Codes &amp; Campaign Redemptions</h2>
+            <h2 className="text-base font-semibold text-white">{t('plans.promos.title')}</h2>
           </div>
-          <span className="text-xs text-slate-400">{promoCodes.length} codes listed</span>
+          <span className="text-xs text-slate-400">{t('plans.promos.count', { count: promoCodes.length })}</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950/60 border-b border-slate-800 text-xs uppercase font-semibold text-slate-400">
               <tr>
-                <th className="px-6 py-3.5">Promo Code</th>
-                <th className="px-6 py-3.5">Discount %</th>
-                <th className="px-6 py-3.5">Bonus Credits</th>
-                <th className="px-6 py-3.5">Uses / Limit</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Expires</th>
+                <th className="px-6 py-3.5">{t('plans.col.code')}</th>
+                <th className="px-6 py-3.5">{t('plans.col.discount')}</th>
+                <th className="px-6 py-3.5">{t('plans.col.bonus')}</th>
+                <th className="px-6 py-3.5">{t('plans.col.uses')}</th>
+                <th className="px-6 py-3.5">{t('plans.col.status')}</th>
+                <th className="px-6 py-3.5">{t('plans.col.expires')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    Loading promo codes...
+                    {t('plans.promos.loading')}
                   </td>
                 </tr>
               ) : promoCodes.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    No promo codes active.
+                    {t('plans.promos.empty')}
                   </td>
                 </tr>
               ) : (
@@ -173,29 +177,29 @@ export const PlansPromoPage: React.FC = () => {
                       {p.code}
                     </td>
                     <td className="px-6 py-4 font-semibold text-emerald-400">
-                      {p.discountPercent}% OFF
+                      {t('plans.promo.off', { percent: p.discountPercent })}
                     </td>
                     <td className="px-6 py-4 font-bold text-amber-400">
-                      +{p.bonusCredits} credits
+                      {t('plans.promo.bonus', { count: p.bonusCredits })}
                     </td>
                     <td className="px-6 py-4 text-xs font-medium text-slate-300">
-                      {p.usedCount} / {p.maxUses} used
+                      {t('plans.promo.used', { used: p.usedCount, max: p.maxUses })}
                     </td>
                     <td className="px-6 py-4">
                       {p.active ? (
                         <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>ACTIVE</span>
+                          <span>{t('plans.promo.active')}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-500/10 text-slate-400 border border-slate-500/20">
                           <XCircle className="w-3 h-3" />
-                          <span>EXPIRED</span>
+                          <span>{t('plans.promo.expired')}</span>
                         </span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-400 font-mono">
-                      {p.expiresAt?.substring(0, 10)}
+                      {formatDate(p.expiresAt, '')}
                     </td>
                   </tr>
                 ))
@@ -217,16 +221,16 @@ export const PlansPromoPage: React.FC = () => {
             </button>
 
             <form onSubmit={handleCreatePromo} className="space-y-4">
-              <h3 className="text-lg font-bold text-white">Create New Promo Code</h3>
+              <h3 className="text-lg font-bold text-white">{t('plans.modal.title')}</h3>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Promo Code String
+                  {t('plans.modal.code')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="E.g., NAWROOZ2026"
+                  placeholder={t('plans.modal.codePlaceholder')}
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   className="w-full uppercase font-mono tracking-wider bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
@@ -236,7 +240,7 @@ export const PlansPromoPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                    Discount %
+                    {t('plans.modal.discount')}
                   </label>
                   <input
                     type="number"
@@ -250,7 +254,7 @@ export const PlansPromoPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                    Bonus Credits
+                    {t('plans.modal.bonus')}
                   </label>
                   <input
                     type="number"
@@ -265,7 +269,7 @@ export const PlansPromoPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Max Redemption Limit
+                  {t('plans.modal.maxUses')}
                 </label>
                 <input
                   type="number"
@@ -283,14 +287,14 @@ export const PlansPromoPage: React.FC = () => {
                   onClick={() => setShowPromoModal(false)}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || !code}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Creating...' : 'Issue Code'}
+                  {isSubmitting ? t('plans.modal.creating') : t('plans.modal.issue')}
                 </button>
               </div>
             </form>

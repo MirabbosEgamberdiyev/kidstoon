@@ -232,6 +232,7 @@ public class ClipStageWorker {
                             .previousStatus(JobStatus.IMAGES_READY)
                             .newStatus(JobStatus.CLIPS_READY)
                             .message("Barcha sahnalar video kliplari generatsiya qilindi")
+                            .messageCode("job.clips.ready")
                             .progressPercent(75)
                             .build()
             );

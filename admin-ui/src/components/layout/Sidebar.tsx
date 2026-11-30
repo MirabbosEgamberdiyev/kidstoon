@@ -20,56 +20,59 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { StaffRole } from '../../types';
+import { useTranslation } from '../../i18n';
+import type { TranslationKey } from '../../i18n';
 
 interface NavItem {
-  name: string;
+  name: TranslationKey;
   to: string;
   icon: React.ElementType;
   roles?: StaffRole[];
 }
 
 interface NavSection {
-  title: string;
+  title: TranslationKey;
   items: NavItem[];
 }
 
 export const Sidebar: React.FC = () => {
   const { hasRole } = useStaffAuth();
+  const { t } = useTranslation();
 
   const sections: NavSection[] = [
     {
-      title: 'Main',
+      title: 'layout.section.main',
       items: [
-        { name: 'Overview', to: '/', icon: LayoutDashboard },
-        { name: 'Tenants', to: '/tenants', icon: Building2 },
-        { name: 'End-Users', to: '/users', icon: Users, roles: ['SUPERADMIN', 'SUPPORT'] },
+        { name: 'layout.nav.overview', to: '/', icon: LayoutDashboard },
+        { name: 'layout.nav.tenants', to: '/tenants', icon: Building2 },
+        { name: 'layout.nav.users', to: '/users', icon: Users, roles: ['SUPERADMIN', 'SUPPORT'] },
       ],
     },
     {
-      title: 'Operations',
+      title: 'layout.section.operations',
       items: [
-        { name: 'Jobs & DLQ', to: '/jobs', icon: Film, roles: ['SUPERADMIN', 'SUPPORT', 'MODERATOR'] },
-        { name: 'Moderation Queue', to: '/moderation', icon: ShieldAlert, roles: ['SUPERADMIN', 'MODERATOR'] },
-        { name: 'AI Providers', to: '/providers', icon: Cpu, roles: ['SUPERADMIN'] },
-        { name: 'YouTube Quotas', to: '/youtube', icon: Video, roles: ['SUPERADMIN', 'SUPPORT'] },
+        { name: 'layout.nav.jobs', to: '/jobs', icon: Film, roles: ['SUPERADMIN', 'SUPPORT', 'MODERATOR'] },
+        { name: 'layout.nav.moderation', to: '/moderation', icon: ShieldAlert, roles: ['SUPERADMIN', 'MODERATOR'] },
+        { name: 'layout.nav.providers', to: '/providers', icon: Cpu, roles: ['SUPERADMIN'] },
+        { name: 'layout.nav.youtube', to: '/youtube', icon: Video, roles: ['SUPERADMIN', 'SUPPORT'] },
       ],
     },
     {
-      title: 'Billing & Growth',
+      title: 'layout.section.billing',
       items: [
-        { name: 'Payments & Revenue', to: '/payments', icon: CreditCard, roles: ['SUPERADMIN', 'FINANCE'] },
-        { name: 'Plans & Promos', to: '/plans', icon: Tag, roles: ['SUPERADMIN', 'FINANCE'] },
-        { name: 'Announcements', to: '/announcements', icon: Megaphone, roles: ['SUPERADMIN', 'SUPPORT'] },
+        { name: 'layout.nav.payments', to: '/payments', icon: CreditCard, roles: ['SUPERADMIN', 'FINANCE'] },
+        { name: 'layout.nav.plans', to: '/plans', icon: Tag, roles: ['SUPERADMIN', 'FINANCE'] },
+        { name: 'layout.nav.announcements', to: '/announcements', icon: Megaphone, roles: ['SUPERADMIN', 'SUPPORT'] },
       ],
     },
     {
-      title: 'Platform & Security',
+      title: 'layout.section.platform',
       items: [
-        { name: 'Content Pages', to: '/content', icon: FileText, roles: ['SUPERADMIN', 'SUPPORT'] },
-        { name: 'Feature Flags', to: '/feature-flags', icon: ToggleLeft, roles: ['SUPERADMIN'] },
-        { name: 'System Settings', to: '/settings', icon: Settings, roles: ['SUPERADMIN'] },
-        { name: 'Audit Logs', to: '/audit-logs', icon: ScrollText },
-        { name: 'Staff Management', to: '/staff', icon: UserCheck, roles: ['SUPERADMIN'] },
+        { name: 'layout.nav.content', to: '/content', icon: FileText, roles: ['SUPERADMIN', 'SUPPORT'] },
+        { name: 'layout.nav.featureFlags', to: '/feature-flags', icon: ToggleLeft, roles: ['SUPERADMIN'] },
+        { name: 'layout.nav.settings', to: '/settings', icon: Settings, roles: ['SUPERADMIN'] },
+        { name: 'layout.nav.auditLogs', to: '/audit-logs', icon: ScrollText },
+        { name: 'layout.nav.staff', to: '/staff', icon: UserCheck, roles: ['SUPERADMIN'] },
       ],
     },
   ];
@@ -82,7 +85,7 @@ export const Sidebar: React.FC = () => {
         </div>
         <div className="flex flex-col">
           <span className="font-bold text-white text-base tracking-tight leading-tight">KidsToon</span>
-          <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-400">Staff Portal</span>
+          <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-400">{t('layout.portal')}</span>
         </div>
       </div>
 
@@ -94,7 +97,7 @@ export const Sidebar: React.FC = () => {
           return (
             <div key={section.title}>
               <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                {section.title}
+                {t(section.title)}
               </div>
               <div className="space-y-1">
                 {visibleItems.map((item) => {
@@ -113,7 +116,7 @@ export const Sidebar: React.FC = () => {
                       }
                     >
                       <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.name}</span>
+                      <span>{t(item.name)}</span>
                     </NavLink>
                   );
                 })}
@@ -124,7 +127,7 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       <div className="p-4 border-t border-slate-800/80 text-[11px] text-slate-500 text-center">
-        KidsToon Engine v1.0.0-PROD
+        {t('layout.engineVersion')}
       </div>
     </aside>
   );

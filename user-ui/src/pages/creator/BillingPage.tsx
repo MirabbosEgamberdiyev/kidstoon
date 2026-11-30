@@ -9,6 +9,7 @@ import {
 import { AppLayout } from '../../layouts/AppLayout';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
+import { useTranslation } from '../../i18n';
 import {
   CheckoutResponse,
   CreditBalanceResponse,
@@ -20,8 +21,12 @@ import {
 
 type PaymentProvider = 'PAYME' | 'CLICK' | 'STRIPE';
 
+const LOCALE_TAGS: Record<string, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US' };
+
 export const BillingPage: React.FC = () => {
   const { activeTenant } = useAuth();
+  const { t, locale } = useTranslation();
+  const localeTag = LOCALE_TAGS[locale] || locale;
   const [balance, setBalance] = useState<CreditBalanceResponse | null>(null);
   const [ledger, setLedger] = useState<CreditLedgerResponse[]>([]);
   const [plans, setPlans] = useState<PlanResponse[]>([]);
@@ -37,9 +42,9 @@ export const BillingPage: React.FC = () => {
   const [promoMessage, setPromoMessage] = useState<string | null>(null);
 
   const creditPacks = [
-    { credits: 100, priceUZS: "50,000 so'm" },
-    { credits: 300, priceUZS: "150,000 so'm" },
-    { credits: 1000, priceUZS: "500,000 so'm" },
+    { credits: 100, priceUZS: `50,000 ${t('bill_som')}` },
+    { credits: 300, priceUZS: `150,000 ${t('bill_som')}` },
+    { credits: 1000, priceUZS: `500,000 ${t('bill_som')}` },
   ];
 
   const loadBilling = async () => {
@@ -55,7 +60,7 @@ export const BillingPage: React.FC = () => {
       setLedger(Array.isArray(ledgerRes?.content) ? ledgerRes.content : []);
       setPlans(Array.isArray(plansRes) ? plansRes : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Billing ma'lumotlarini yuklab bo'lmadi");
+      setError(err instanceof Error ? err.message : t('bill_load_failed'));
     } finally {
       setLoading(false);
     }
@@ -89,7 +94,7 @@ export const BillingPage: React.FC = () => {
         window.location.href = res.checkoutUrl;
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "To'lov sessiyasini yaratishda xatolik");
+      setError(err instanceof Error ? err.message : t('bill_checkout_failed'));
     } finally {
       setSubmittingCheckout(false);
     }
@@ -109,7 +114,7 @@ export const BillingPage: React.FC = () => {
       setPromoCode('');
       await loadBilling();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Promo kodni faollashtirib bo‘lmadi');
+      setError(err instanceof Error ? err.message : t('bill_promo_failed'));
     }
   };
 
@@ -119,9 +124,9 @@ export const BillingPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              Billing va Kreditlar
+              {t('bill_title')}
             </h1>
-            <p className="text-xs text-slate-500">Kredit balansi, tariflar va tranzaksiyalar tarixi</p>
+            <p className="text-xs text-slate-500">{t('bill_subtitle')}</p>
           </div>
 
           <button
@@ -130,7 +135,7 @@ export const BillingPage: React.FC = () => {
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-bold text-xs shadow-md hover:opacity-95"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Kredit sotib olish</span>
+            <span>{t('bill_buy_credits')}</span>
           </button>
         </div>
 
@@ -149,19 +154,19 @@ export const BillingPage: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Mavjud Balans</div>
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{t('bill_balance')}</div>
             <div className="text-3xl sm:text-4xl font-black text-indigo-600 dark:text-indigo-400">
-              {loading ? '—' : `${balance?.balance ?? 0} kredit`}
+              {loading ? '—' : `${balance?.balance ?? 0} ${t('bill_credits_unit')}`}
             </div>
             <div className="text-xs text-slate-500">
-              Jami berilgan: {balance?.lifetimeGranted ?? 0} • Sarflangan: {balance?.lifetimeSpent ?? 0}
+              {t('bill_lifetime_granted')}: {balance?.lifetimeGranted ?? 0} • {t('bill_lifetime_spent')}: {balance?.lifetimeSpent ?? 0}
             </div>
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
               <Ticket className="w-4 h-4 text-indigo-500" />
-              <span>Promo kod faollashtirish</span>
+              <span>{t('bill_promo_title')}</span>
             </div>
             <form onSubmit={handleRedeemPromo} className="flex gap-2">
               <input
@@ -169,13 +174,13 @@ export const BillingPage: React.FC = () => {
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
                 placeholder="PROMO2026"
-                className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
+                className="shrink-0 px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700"
               >
-                Qo‘llash
+                {t('bill_promo_apply')}
               </button>
             </form>
           </div>
@@ -188,11 +193,11 @@ export const BillingPage: React.FC = () => {
                 key={p.id}
                 className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs"
               >
-                <div className="font-black text-base text-slate-900 dark:text-white">{p.nameUz}</div>
-                <div className="font-bold text-indigo-600">{p.monthlyPriceUzs.toLocaleString()} UZS / oy</div>
+                <div className="font-black text-base text-slate-900 dark:text-white">{locale === 'ru' ? p.nameRu || p.nameUz : locale === 'en' ? p.nameEn || p.nameUz : p.nameUz}</div>
+                <div className="font-bold text-indigo-600">{p.monthlyPriceUzs.toLocaleString(localeTag)} UZS / {t('bill_per_month')}</div>
                 <div className="text-slate-500 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Oylik {p.monthlyCredits} kredit</span>
+                  <span>{t('bill_monthly_credits')} {p.monthlyCredits} {t('bill_credits_unit')}</span>
                 </div>
                 <button
                   type="button"
@@ -200,7 +205,7 @@ export const BillingPage: React.FC = () => {
                   disabled={submittingCheckout}
                   className="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white font-bold transition-colors"
                 >
-                  Tanlash ({p.code})
+                  {t('bill_choose')} ({p.code})
                 </button>
               </div>
             ))}
@@ -211,14 +216,14 @@ export const BillingPage: React.FC = () => {
           <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
             <Receipt className="w-4 h-4 text-indigo-500" />
             <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-              Kredit tranzaksiyalari jurnali (Ledger)
+              {t('bill_ledger_title')}
             </h3>
           </div>
 
           {loading ? (
-            <div className="p-8 text-center text-xs text-slate-400">Yuklanmoqda...</div>
+            <div className="p-8 text-center text-xs text-slate-400">{t('bill_loading')}</div>
           ) : ledger.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">Hozircha tranzaksiyalar mavjud emas.</div>
+            <div className="p-8 text-center text-xs text-slate-400">{t('bill_ledger_empty')}</div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {ledger.map((tx) => (
@@ -227,13 +232,13 @@ export const BillingPage: React.FC = () => {
                     <div className="font-bold text-slate-900 dark:text-white">
                       {tx.description || tx.reason}
                     </div>
-                    <div className="text-slate-400 mt-0.5">{new Date(tx.createdAt).toLocaleString()}</div>
+                    <div className="text-slate-400 mt-0.5">{new Date(tx.createdAt).toLocaleString(localeTag, { timeZone: 'Asia/Tashkent' })}</div>
                   </div>
                   <div className="text-right">
                     <div className={`font-black ${tx.delta >= 0 ? 'text-emerald-500' : 'text-slate-600 dark:text-slate-400'}`}>
-                      {tx.delta >= 0 ? `+${tx.delta}` : tx.delta} kredit
+                      {tx.delta >= 0 ? `+${tx.delta}` : tx.delta} {t('bill_credits_unit')}
                     </div>
-                    <div className="text-slate-400 text-[11px]">Qoldiq: {tx.balanceAfter}</div>
+                    <div className="text-slate-400 text-[11px]">{t('bill_balance_after')}: {tx.balanceAfter}</div>
                   </div>
                 </div>
               ))}
@@ -244,7 +249,7 @@ export const BillingPage: React.FC = () => {
         {topUpModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
             <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-5 text-xs">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Kredit paketini sotib olish</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">{t('bill_modal_title')}</h3>
 
               <div className="space-y-2">
                 {creditPacks.map((pk) => (
@@ -258,7 +263,7 @@ export const BillingPage: React.FC = () => {
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <span>{pk.credits} kredit</span>
+                    <span>{pk.credits} {t('bill_credits_unit')}</span>
                     <span>{pk.priceUZS}</span>
                   </button>
                 ))}
@@ -287,7 +292,7 @@ export const BillingPage: React.FC = () => {
                   onClick={() => setTopUpModalOpen(false)}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-bold"
                 >
-                  Bekor qilish
+                  {t('bill_cancel')}
                 </button>
                 <button
                   type="button"
@@ -295,7 +300,7 @@ export const BillingPage: React.FC = () => {
                   disabled={submittingCheckout}
                   className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50"
                 >
-                  {submittingCheckout ? 'Yo‘naltirilmoqda...' : 'To‘lovga o‘tish'}
+                  {submittingCheckout ? t('bill_redirecting') : t('bill_proceed_payment')}
                 </button>
               </div>
             </div>

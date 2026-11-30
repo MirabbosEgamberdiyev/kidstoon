@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { StaffUser, StaffRole, StaffUserStatus } from '../types';
 import { UserCheck, Plus, Shield, CheckCircle2, XCircle, KeyRound, X } from 'lucide-react';
+import { useTranslation } from '../i18n';
+import type { TranslationKey } from '../i18n';
 
 export const StaffManagementPage: React.FC = () => {
+  const { t, formatDate } = useTranslation();
   const [staffUsers, setStaffUsers] = useState<StaffUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -80,6 +83,12 @@ export const StaffManagementPage: React.FC = () => {
     }
   };
 
+  const roleLabel = (r: string) => {
+    const k = ('staff.role.' + r) as TranslationKey;
+    const v = t(k);
+    return v === k ? r : v;
+  };
+
   const getRoleBadgeColor = (r: StaffRole) => {
     switch (r) {
       case 'SUPERADMIN':
@@ -97,9 +106,9 @@ export const StaffManagementPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Staff Operators &amp; RBAC</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('staff.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Provision internal backoffice team members, assign RBAC permissions, and enforce mandatory TOTP MFA.
+            {t('staff.subtitle')}
           </p>
         </div>
 
@@ -108,7 +117,7 @@ export const StaffManagementPage: React.FC = () => {
           className="flex items-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition"
         >
           <Plus className="w-4 h-4" />
-          <span>Add Staff Member</span>
+          {t('staff.add')}
         </button>
       </div>
 
@@ -117,25 +126,25 @@ export const StaffManagementPage: React.FC = () => {
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950/60 border-b border-slate-800 text-xs uppercase font-semibold text-slate-400">
               <tr>
-                <th className="px-6 py-3.5">Staff Operator</th>
-                <th className="px-6 py-3.5">Assigned Role</th>
-                <th className="px-6 py-3.5">2FA / Security</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Created</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
+                <th className="px-6 py-3.5">{t('staff.col.operator')}</th>
+                <th className="px-6 py-3.5">{t('staff.col.role')}</th>
+                <th className="px-6 py-3.5">{t('staff.col.security')}</th>
+                <th className="px-6 py-3.5">{t('common.status')}</th>
+                <th className="px-6 py-3.5">{t('staff.col.created')}</th>
+                <th className="px-6 py-3.5 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    Loading staff directory...
+                    {t('staff.loading')}
                   </td>
                 </tr>
               ) : staffUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    No staff users found.
+                    {t('staff.empty')}
                   </td>
                 </tr>
               ) : (
@@ -151,30 +160,30 @@ export const StaffManagementPage: React.FC = () => {
                           u.role
                         )}`}
                       >
-                        {u.role}
+                        {roleLabel(u.role)}
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       <span className="inline-flex items-center space-x-1.5 text-xs text-emerald-400 font-medium">
                         <KeyRound className="w-3.5 h-3.5" />
-                        <span>MFA Enforced</span>
+                        <span>{t('staff.mfaEnforced')}</span>
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       {u.status === 'ACTIVE' ? (
                         <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>ACTIVE</span>
+                          <span>{t('staff.status.ACTIVE')}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
                           <XCircle className="w-3 h-3" />
-                          <span>SUSPENDED</span>
+                          <span>{t('staff.status.SUSPENDED')}</span>
                         </span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-400 font-mono">
-                      {u.createdAt?.substring(0, 10) || 'Recent'}
+                      {formatDate(u.createdAt, t('staff.recent'))}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end space-x-2">
@@ -185,7 +194,7 @@ export const StaffManagementPage: React.FC = () => {
                           }}
                           className="px-2.5 py-1 bg-slate-800 hover:bg-slate-750 text-indigo-400 rounded text-xs font-semibold transition"
                         >
-                          Change Role
+                          {t('staff.changeRole')}
                         </button>
                         <button
                           onClick={() => handleToggleStatus(u)}
@@ -195,7 +204,7 @@ export const StaffManagementPage: React.FC = () => {
                               : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                           }`}
                         >
-                          {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                          {u.status === 'ACTIVE' ? t('staff.suspend') : t('staff.activate')}
                         </button>
                       </div>
                     </td>
@@ -219,11 +228,11 @@ export const StaffManagementPage: React.FC = () => {
             </button>
 
             <form onSubmit={handleCreateUser} className="space-y-4">
-              <h3 className="text-lg font-bold text-white">Create Staff Operator</h3>
+              <h3 className="text-lg font-bold text-white">{t('staff.create.title')}</h3>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Full Name / Display Name
+                  {t('staff.create.name')}
                 </label>
                 <input
                   type="text"
@@ -237,7 +246,7 @@ export const StaffManagementPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Staff Email Address
+                  {t('staff.create.email')}
                 </label>
                 <input
                   type="email"
@@ -251,7 +260,7 @@ export const StaffManagementPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Initial Password
+                  {t('staff.create.password')}
                 </label>
                 <input
                   type="password"
@@ -265,17 +274,17 @@ export const StaffManagementPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Staff Role (RBAC)
+                  {t('staff.create.role')}
                 </label>
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as StaffRole)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
                 >
-                  <option value="SUPPORT">SUPPORT (Tenant inspection, job inspection)</option>
-                  <option value="MODERATOR">MODERATOR (Content review, strikes, queues)</option>
-                  <option value="FINANCE">FINANCE (Billing ledger, refunds, pricing)</option>
-                  <option value="SUPERADMIN">SUPERADMIN (Full root administrative access)</option>
+                  <option value="SUPPORT">{t('staff.roleOption.SUPPORT')}</option>
+                  <option value="MODERATOR">{t('staff.roleOption.MODERATOR')}</option>
+                  <option value="FINANCE">{t('staff.roleOption.FINANCE')}</option>
+                  <option value="SUPERADMIN">{t('staff.roleOption.SUPERADMIN')}</option>
                 </select>
               </div>
 
@@ -285,14 +294,14 @@ export const StaffManagementPage: React.FC = () => {
                   onClick={() => setShowInviteModal(false)}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || !email || !password}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Creating...' : 'Create Account'}
+                  {isSubmitting ? t('staff.create.submitting') : t('staff.create.submit')}
                 </button>
               </div>
             </form>
@@ -312,24 +321,24 @@ export const StaffManagementPage: React.FC = () => {
             </button>
 
             <form onSubmit={handleUpdateRole} className="space-y-4">
-              <h3 className="text-lg font-bold text-white">Update Staff Role</h3>
+              <h3 className="text-lg font-bold text-white">{t('staff.update.title')}</h3>
               <p className="text-xs text-slate-400">
-                Updating permissions for <strong className="text-slate-200">{editingUser.email}</strong>
+                {t('staff.update.for', { email: editingUser.email })}
               </p>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  New Staff Role
+                  {t('staff.update.newRole')}
                 </label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as StaffRole)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
                 >
-                  <option value="SUPPORT">SUPPORT</option>
-                  <option value="MODERATOR">MODERATOR</option>
-                  <option value="FINANCE">FINANCE</option>
-                  <option value="SUPERADMIN">SUPERADMIN</option>
+                  <option value="SUPPORT">{t('staff.role.SUPPORT')}</option>
+                  <option value="MODERATOR">{t('staff.role.MODERATOR')}</option>
+                  <option value="FINANCE">{t('staff.role.FINANCE')}</option>
+                  <option value="SUPERADMIN">{t('staff.role.SUPERADMIN')}</option>
                 </select>
               </div>
 
@@ -339,13 +348,13 @@ export const StaffManagementPage: React.FC = () => {
                   onClick={() => setEditingUser(null)}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition"
                 >
-                  Update Role
+                  {t('staff.update.submit')}
                 </button>
               </div>
             </form>

@@ -382,13 +382,10 @@ public enum ErrorCode {
     }
 
     public String getMessage(String locale) {
-        if (locale == null || !localizedMessages.containsKey(locale.toLowerCase())) {
-            return localizedMessages.get("uz");
-        }
-        return localizedMessages.get(locale.toLowerCase());
+        return localizedMessages.get(uz.kidstoon.common.i18n.AppLocale.resolve(locale));
     }
 
     public String getDefaultMessage() {
-        return localizedMessages.get("uz");
+        return localizedMessages.get(uz.kidstoon.common.i18n.AppLocale.DEFAULT);
     }
 }

@@ -6,6 +6,8 @@ import { useTranslation } from '../i18n';
 export const Footer: React.FC = () => {
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
+  // Joins sentence fragments around inline links without a stray space before punctuation.
+  const sp = (s: string) => (/^[.,]/.test(s) ? '' : ' ') + s;
 
   return (
     <footer className="bg-slate-950 text-slate-400 pt-16 pb-12 border-t border-slate-800">
@@ -22,7 +24,7 @@ export const Footer: React.FC = () => {
               </span>
             </Link>
             <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
-              Bolalar uchun sun'iy intellekt asosida musiqiy, tarbiyaviy va ertaknamo multfilmlarni avtomatlashtirilgan tarzda yaratish va YouTube kanalingizga yuklash platformasi.
+              {t('misc_footer_about')}
             </p>
             <div className="flex items-center gap-3 pt-2">
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 text-xs font-semibold">
@@ -34,7 +36,7 @@ export const Footer: React.FC = () => {
 
           {/* Product links */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">Mahsulot</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">{t('misc_footer_product')}</h4>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link to="/#how-it-works" className="hover:text-white transition-colors">
@@ -61,7 +63,7 @@ export const Footer: React.FC = () => {
 
           {/* Legal & Compliance */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">Huquqiy & Xavfsizlik</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">{t('misc_footer_legal')}</h4>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link to="/terms" className="hover:text-white transition-colors">
@@ -84,7 +86,7 @@ export const Footer: React.FC = () => {
                   onClick={() => window.dispatchEvent(new CustomEvent('kidstoon_open_cookie_settings'))}
                   className="hover:text-white transition-colors text-left"
                 >
-                  Cookie sozlamalari
+                  {t('misc_footer_cookie_settings')}
                 </button>
               </li>
               <li>
@@ -102,7 +104,7 @@ export const Footer: React.FC = () => {
 
           {/* Company & Support */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">Yordam & Aloqa</h4>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">{t('misc_footer_support')}</h4>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link to="/help" className="hover:text-white transition-colors">
@@ -133,37 +135,37 @@ export const Footer: React.FC = () => {
         <div className="py-6 border-b border-slate-800 text-xs text-slate-400 space-y-2 leading-relaxed">
           <div className="flex items-center gap-2 text-slate-300 font-semibold">
             <Youtube className="w-4 h-4 text-red-500" />
-            <span>YouTube API Services va Google maxfiylik shartlari</span>
+            <span>{t('misc_footer_yt_title')}</span>
           </div>
           <p>
-            KidsToon Studio platformasi yaratilgan videolarni kanalingizga yuklash va boshqarish uchun YouTube API Services dan foydalanadi. Platformaga Google/YouTube hisobingizni ulash orqali siz{' '}
+            {t('misc_footer_yt_p1')}{' '}
             <a
               href="https://www.youtube.com/t/terms"
               target="_blank"
               rel="noopener noreferrer"
               className="text-indigo-400 hover:underline inline-flex items-center gap-0.5"
             >
-              YouTube Foydalanish Shartlariga (ToS) <ExternalLink className="w-2.5 h-2.5" />
+              {t('misc_footer_yt_tos')} <ExternalLink className="w-2.5 h-2.5" />
             </a>{' '}
-            va{' '}
+            {t('misc_footer_yt_and')}{' '}
             <a
               href="https://policies.google.com/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className="text-indigo-400 hover:underline inline-flex items-center gap-0.5"
             >
-              Google Maxfiylik Siyosatiga <ExternalLink className="w-2.5 h-2.5" />
-            </a>{' '}
-            rozilik bildirasiz. Siz o'z roziligingizni istalgan paytda{' '}
+              {t('misc_footer_yt_privacy')} <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+            {sp(t('misc_footer_yt_p2'))}{' '}
             <a
               href="https://myaccount.google.com/permissions"
               target="_blank"
               rel="noopener noreferrer"
               className="text-indigo-400 hover:underline inline-flex items-center gap-0.5"
             >
-              Google Xavfsizlik Sozlamalari (Permissions) <ExternalLink className="w-2.5 h-2.5" />
-            </a>{' '}
-            orqali bekor qilishingiz mumkin.
+              {t('misc_footer_yt_perms')} <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+            {sp(t('misc_footer_yt_p3'))}
           </p>
         </div>
 
@@ -173,9 +175,9 @@ export const Footer: React.FC = () => {
             © {currentYear} KidsToon Studio LLC. {t('footer_rights')}
           </p>
           <p className="flex items-center gap-1">
-            <span>Made with</span>
+            <span>{t('misc_footer_made_with')}</span>
             <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
-            <span>for creative parents and animators</span>
+            <span>{t('misc_footer_for')}</span>
           </p>
         </div>
       </div>

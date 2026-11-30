@@ -35,6 +35,7 @@ public class JobStatusEventListener {
                         .jobId(event.getJobId())
                         .jobStatus(event.getNewStatus())
                         .progressPercentage(event.getProgressPercent())
+                        .code(event.getMessageCode())
                         .message(event.getMessage())
                         .timestamp(event.getTimestamp())
                         .build());

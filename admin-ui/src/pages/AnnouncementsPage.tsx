@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { Announcement } from '../types';
 import { Megaphone, Plus, Trash2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
+import { useTranslation } from '../i18n';
+import type { TranslationKey } from '../i18n';
 
 export const AnnouncementsPage: React.FC = () => {
+  const { t, formatDateTime } = useTranslation();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -13,6 +16,12 @@ export const AnnouncementsPage: React.FC = () => {
   const [message, setMessage] = useState('');
   const [type, setType] = useState<'INFO' | 'WARNING' | 'ALERT'>('INFO');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const typeLabel = (v: string) => {
+    const k = ('announcements.type.' + v) as TranslationKey;
+    const r = t(k);
+    return r === k ? v : r;
+  };
 
   const loadAnnouncements = async () => {
     try {
@@ -60,9 +69,9 @@ export const AnnouncementsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">System Broadcast Announcements</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{t('announcements.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Display live maintenance banners and critical operational notices to all tenant creators.
+            {t('announcements.subtitle')}
           </p>
         </div>
 
@@ -71,16 +80,16 @@ export const AnnouncementsPage: React.FC = () => {
           className="flex items-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition"
         >
           <Plus className="w-4 h-4" />
-          <span>New Broadcast</span>
+          <span>{t('announcements.new')}</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4">
         {isLoading ? (
-          <div className="py-12 text-center text-slate-500 text-sm">Loading broadcasts...</div>
+          <div className="py-12 text-center text-slate-500 text-sm">{t('announcements.loading')}</div>
         ) : announcements.length === 0 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 text-center text-slate-500 text-sm">
-            No active broadcast announcements.
+            {t('announcements.empty')}
           </div>
         ) : (
           announcements.map((a) => (
@@ -110,19 +119,19 @@ export const AnnouncementsPage: React.FC = () => {
                           : 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
                       }`}
                     >
-                      {a.type}
+                      {typeLabel(a.type)}
                     </span>
                   </div>
                   <p className="text-sm text-slate-300">{a.message}</p>
                   <div className="text-xs text-slate-500 font-mono pt-1">
-                    Created: {a.createdAt?.substring(0, 16).replace('T', ' ')}
+                    {t('announcements.created', { date: formatDateTime(a.createdAt, '') })}
                   </div>
                 </div>
               </div>
 
               <button
                 onClick={() => handleDeleteAnnouncement(a.id)}
-                title="Delete Announcement"
+                title={t('announcements.delete')}
                 className="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
@@ -144,31 +153,31 @@ export const AnnouncementsPage: React.FC = () => {
             </button>
 
             <form onSubmit={handleCreateAnnouncement} className="space-y-4">
-              <h3 className="text-lg font-bold text-white">Broadcast New System Announcement</h3>
+              <h3 className="text-lg font-bold text-white">{t('announcements.modal.title')}</h3>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Severity Level
+                  {t('announcements.modal.severity')}
                 </label>
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value as 'INFO' | 'WARNING' | 'ALERT')}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
                 >
-                  <option value="INFO">INFO (General updates &amp; tips)</option>
-                  <option value="WARNING">WARNING (Maintenance windows)</option>
-                  <option value="ALERT">ALERT (Critical outage or degraded service)</option>
+                  <option value="INFO">{t('announcements.typeOption.INFO')}</option>
+                  <option value="WARNING">{t('announcements.typeOption.WARNING')}</option>
+                  <option value="ALERT">{t('announcements.typeOption.ALERT')}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Announcement Title
+                  {t('announcements.modal.titleLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="E.g., Scheduled Database Maintenance"
+                  placeholder={t('announcements.modal.titlePlaceholder')}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
@@ -177,12 +186,12 @@ export const AnnouncementsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Message Body
+                  {t('announcements.modal.message')}
                 </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="Explain the maintenance window or feature announcement..."
+                  placeholder={t('announcements.modal.messagePlaceholder')}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
@@ -195,14 +204,14 @@ export const AnnouncementsPage: React.FC = () => {
                   onClick={() => setShowModal(false)}
                   className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || !title || !message}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Publishing...' : 'Publish Broadcast'}
+                  {isSubmitting ? t('announcements.modal.submitting') : t('announcements.modal.submit')}
                 </button>
               </div>
             </form>

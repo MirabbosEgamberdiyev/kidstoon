@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { staffApi } from '../api/client';
 import { Tenant, TenantDetailResponse } from '../types';
 import { useStaffAuth } from '../context/StaffAuthContext';
+import { useTranslation, TranslationKey } from '../i18n';
 import {
   Building2,
   Search,
@@ -15,8 +16,15 @@ import {
   X,
 } from 'lucide-react';
 
+const statusFilterKeys: Record<'ALL' | 'ACTIVE' | 'SUSPENDED', TranslationKey> = {
+  ALL: 'tenants.filter.all',
+  ACTIVE: 'tenants.filter.active',
+  SUSPENDED: 'tenants.filter.suspended',
+};
+
 export const TenantsPage: React.FC = () => {
   const { startImpersonation } = useStaffAuth();
+  const { t: tr, formatDate } = useTranslation();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL');
@@ -66,7 +74,7 @@ export const TenantsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedTenant) return;
     if (modalType !== 'DETAIL' && (!reason || reason.trim().length < 5)) {
-      setFeedbackMsg({ type: 'error', text: 'Mandatory audit reason must be at least 5 characters.' });
+      setFeedbackMsg({ type: 'error', text: tr('tenants.msg.reasonTooShort') });
       return;
     }
 
@@ -76,16 +84,16 @@ export const TenantsPage: React.FC = () => {
     try {
       if (modalType === 'SUSPEND') {
         await staffApi.suspendTenant(selectedTenant.id, reason);
-        setFeedbackMsg({ type: 'success', text: `Tenant ${selectedTenant.name} suspended.` });
+        setFeedbackMsg({ type: 'success', text: tr('tenants.msg.suspended', { name: selectedTenant.name }) });
       } else if (modalType === 'UNSUSPEND') {
         await staffApi.unsuspendTenant(selectedTenant.id, reason);
-        setFeedbackMsg({ type: 'success', text: `Tenant ${selectedTenant.name} reactivated.` });
+        setFeedbackMsg({ type: 'success', text: tr('tenants.msg.reactivated', { name: selectedTenant.name }) });
       } else if (modalType === 'CHANGE_PLAN') {
         await staffApi.changeTenantPlan(selectedTenant.id, selectedPlan, reason);
-        setFeedbackMsg({ type: 'success', text: `Plan changed to ${selectedPlan}.` });
+        setFeedbackMsg({ type: 'success', text: tr('tenants.msg.planChanged', { plan: selectedPlan }) });
       } else if (modalType === 'ADJUST_CREDITS') {
         await staffApi.adjustCredits(selectedTenant.id, creditDelta, reason);
-        setFeedbackMsg({ type: 'success', text: `Credits adjusted by ${creditDelta > 0 ? '+' : ''}${creditDelta}.` });
+        setFeedbackMsg({ type: 'success', text: tr('tenants.msg.creditsAdjusted', { delta: `${creditDelta > 0 ? '+' : ''}${creditDelta}` }) });
       } else if (modalType === 'IMPERSONATE') {
         await startImpersonation(selectedTenant.id, selectedTenant.name, reason);
         setModalType(null);
@@ -99,7 +107,7 @@ export const TenantsPage: React.FC = () => {
         setFeedbackMsg(null);
       }, 1200);
     } catch (err: unknown) {
-      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Operation failed' });
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : tr('tenants.msg.operationFailed') });
     } finally {
       setActionLoading(false);
     }
@@ -118,9 +126,9 @@ export const TenantsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Tenant Directory</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">{tr('tenants.title')}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Manage multi-tenant workspaces, enforce quota tiers, and execute audited support actions.
+            {tr('tenants.subtitle')}
           </p>
         </div>
       </div>
@@ -131,7 +139,7 @@ export const TenantsPage: React.FC = () => {
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
           <input
             type="text"
-            placeholder="Search by name, slug or ID..."
+            placeholder={tr('tenants.searchPlaceholder')}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-4 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
@@ -149,7 +157,7 @@ export const TenantsPage: React.FC = () => {
                   : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
               }`}
             >
-              {status}
+              {tr(statusFilterKeys[status])}
             </button>
           ))}
         </div>
@@ -161,25 +169,25 @@ export const TenantsPage: React.FC = () => {
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-950/60 border-b border-slate-800 text-xs uppercase font-semibold text-slate-400">
               <tr>
-                <th className="px-6 py-3.5">Tenant</th>
-                <th className="px-6 py-3.5">Plan</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Strikes</th>
-                <th className="px-6 py-3.5">Created</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
+                <th className="px-6 py-3.5">{tr('tenants.col.tenant')}</th>
+                <th className="px-6 py-3.5">{tr('tenants.col.plan')}</th>
+                <th className="px-6 py-3.5">{tr('tenants.col.status')}</th>
+                <th className="px-6 py-3.5">{tr('tenants.col.strikes')}</th>
+                <th className="px-6 py-3.5">{tr('tenants.col.created')}</th>
+                <th className="px-6 py-3.5 text-right">{tr('tenants.col.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    Loading tenants...
+                    {tr('tenants.loading')}
                   </td>
                 </tr>
               ) : filteredTenants.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    No tenants match the search criteria.
+                    {tr('tenants.empty')}
                   </td>
                 </tr>
               ) : (
@@ -205,12 +213,12 @@ export const TenantsPage: React.FC = () => {
                       {t.status === 'ACTIVE' ? (
                         <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>ACTIVE</span>
+                          <span>{tr('tenants.status.active')}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
                           <XCircle className="w-3 h-3" />
-                          <span>SUSPENDED</span>
+                          <span>{tr('tenants.status.suspended')}</span>
                         </span>
                       )}
                     </td>
@@ -218,20 +226,20 @@ export const TenantsPage: React.FC = () => {
                       {t.flaggedForReview || (t.violationStrikes && t.violationStrikes > 0) ? (
                         <span className="inline-flex items-center space-x-1 text-xs text-amber-400 font-semibold">
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>{t.violationStrikes || 1} strikes</span>
+                          <span>{tr('tenants.strikesCount', { count: t.violationStrikes || 1 })}</span>
                         </span>
                       ) : (
                         <span className="text-xs text-slate-500">0</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-400 font-mono">
-                      {t.createdAt?.substring(0, 10)}
+                      {formatDate(t.createdAt)}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end space-x-2">
                         <button
                           onClick={() => openDetailModal(t)}
-                          title="View Details"
+                          title={tr('tenants.action.viewDetails')}
                           className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition"
                         >
                           <Eye className="w-4 h-4" />
@@ -243,7 +251,7 @@ export const TenantsPage: React.FC = () => {
                             setModalType('ADJUST_CREDITS');
                             setReason('');
                           }}
-                          title="Adjust Credits"
+                          title={tr('tenants.action.adjustCredits')}
                           className="p-1.5 bg-slate-800 hover:bg-indigo-600/30 text-indigo-400 rounded text-xs transition"
                         >
                           <Coins className="w-4 h-4" />
@@ -256,7 +264,7 @@ export const TenantsPage: React.FC = () => {
                             setModalType('CHANGE_PLAN');
                             setReason('');
                           }}
-                          title="Change Plan"
+                          title={tr('tenants.action.changePlan')}
                           className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition"
                         >
                           <Layers className="w-4 h-4" />
@@ -269,7 +277,7 @@ export const TenantsPage: React.FC = () => {
                               setModalType('SUSPEND');
                               setReason('');
                             }}
-                            title="Suspend Tenant"
+                            title={tr('tenants.action.suspend')}
                             className="p-1.5 bg-slate-800 hover:bg-rose-500/20 text-rose-400 rounded text-xs transition"
                           >
                             <XCircle className="w-4 h-4" />
@@ -281,7 +289,7 @@ export const TenantsPage: React.FC = () => {
                               setModalType('UNSUSPEND');
                               setReason('');
                             }}
-                            title="Unsuspend Tenant"
+                            title={tr('tenants.action.unsuspend')}
                             className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 text-emerald-400 rounded text-xs transition"
                           >
                             <CheckCircle2 className="w-4 h-4" />
@@ -294,7 +302,7 @@ export const TenantsPage: React.FC = () => {
                             setModalType('IMPERSONATE');
                             setReason('');
                           }}
-                          title="Read-Only Impersonate"
+                          title={tr('tenants.action.impersonate')}
                           className="p-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded text-xs transition"
                         >
                           <Shield className="w-4 h-4" />
@@ -322,30 +330,30 @@ export const TenantsPage: React.FC = () => {
 
             {modalType === 'DETAIL' && (
               <div className="space-y-4">
-                <h3 className="text-lg font-bold text-white">Tenant Details</h3>
+                <h3 className="text-lg font-bold text-white">{tr('tenants.detail.title')}</h3>
                 <div className="p-4 bg-slate-950 rounded-xl space-y-3 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Name:</span>
+                    <span className="text-slate-400">{tr('tenants.detail.name')}</span>
                     <span className="font-semibold text-white">{selectedTenant.name}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Slug:</span>
+                    <span className="text-slate-400">{tr('tenants.detail.slug')}</span>
                     <span className="font-mono text-slate-200">{selectedTenant.slug}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Plan Tier:</span>
+                    <span className="text-slate-400">{tr('tenants.detail.planTier')}</span>
                     <span className="font-semibold text-indigo-400 uppercase">{selectedTenant.planId}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Credit Balance:</span>
-                    <span className="font-bold text-amber-400">{detailData?.creditBalance ?? '...'} credits</span>
+                    <span className="text-slate-400">{tr('tenants.detail.creditBalance')}</span>
+                    <span className="font-bold text-amber-400">{detailData ? tr('tenants.detail.creditsValue', { count: detailData.creditBalance }) : '...'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Videos Produced:</span>
+                    <span className="text-slate-400">{tr('tenants.detail.videos')}</span>
                     <span className="text-slate-200">{detailData?.totalVideosCount ?? '...'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Team Members:</span>
+                    <span className="text-slate-400">{tr('tenants.detail.members')}</span>
                     <span className="text-slate-200">{detailData?.totalMembersCount ?? '...'}</span>
                   </div>
                 </div>
@@ -354,7 +362,7 @@ export const TenantsPage: React.FC = () => {
                     onClick={() => setModalType(null)}
                     className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm"
                   >
-                    Close
+                    {tr('common.close')}
                   </button>
                 </div>
               </div>
@@ -363,11 +371,11 @@ export const TenantsPage: React.FC = () => {
             {modalType !== 'DETAIL' && (
               <form onSubmit={handleActionSubmit} className="space-y-4">
                 <h3 className="text-lg font-bold text-white">
-                  {modalType === 'SUSPEND' && `Suspend Tenant: ${selectedTenant.name}`}
-                  {modalType === 'UNSUSPEND' && `Unsuspend Tenant: ${selectedTenant.name}`}
-                  {modalType === 'CHANGE_PLAN' && `Change Plan for: ${selectedTenant.name}`}
-                  {modalType === 'ADJUST_CREDITS' && `Adjust Credits: ${selectedTenant.name}`}
-                  {modalType === 'IMPERSONATE' && `Read-Only Impersonate: ${selectedTenant.name}`}
+                  {modalType === 'SUSPEND' && tr('tenants.modal.suspendTitle', { name: selectedTenant.name })}
+                  {modalType === 'UNSUSPEND' && tr('tenants.modal.unsuspendTitle', { name: selectedTenant.name })}
+                  {modalType === 'CHANGE_PLAN' && tr('tenants.modal.changePlanTitle', { name: selectedTenant.name })}
+                  {modalType === 'ADJUST_CREDITS' && tr('tenants.modal.adjustCreditsTitle', { name: selectedTenant.name })}
+                  {modalType === 'IMPERSONATE' && tr('tenants.modal.impersonateTitle', { name: selectedTenant.name })}
                 </h3>
 
                 {feedbackMsg && (
@@ -385,17 +393,17 @@ export const TenantsPage: React.FC = () => {
                 {modalType === 'CHANGE_PLAN' && (
                   <div>
                     <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                      New Subscription Plan
+                      {tr('tenants.form.newPlan')}
                     </label>
                     <select
                       value={selectedPlan}
                       onChange={(e) => setSelectedPlan(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100"
                     >
-                      <option value="free">Free (10 credits/mo, watermark)</option>
-                      <option value="creator">Creator (150 credits/mo, 1080p)</option>
-                      <option value="studio">Studio (500 credits/mo, 4K UHD)</option>
-                      <option value="enterprise">Enterprise (2000 credits/mo, SLA)</option>
+                      <option value="free">{tr('tenants.plan.free')}</option>
+                      <option value="creator">{tr('tenants.plan.creator')}</option>
+                      <option value="studio">{tr('tenants.plan.studio')}</option>
+                      <option value="enterprise">{tr('tenants.plan.enterprise')}</option>
                     </select>
                   </div>
                 )}
@@ -403,7 +411,7 @@ export const TenantsPage: React.FC = () => {
                 {modalType === 'ADJUST_CREDITS' && (
                   <div>
                     <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                      Credit Delta (+ to add, - to deduct)
+                      {tr('tenants.form.creditDelta')}
                     </label>
                     <input
                       type="number"
@@ -417,13 +425,13 @@ export const TenantsPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                    Mandatory Audit Reason (min 5 characters)
+                    {tr('tenants.form.reason')}
                   </label>
                   <textarea
                     required
                     minLength={5}
                     rows={3}
-                    placeholder="E.g., Customer requested credit refund via support ticket #4912"
+                    placeholder={tr('tenants.form.reasonPlaceholder')}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
@@ -436,14 +444,14 @@ export const TenantsPage: React.FC = () => {
                     onClick={() => setModalType(null)}
                     className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm"
                   >
-                    Cancel
+                    {tr('common.cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={actionLoading || reason.trim().length < 5}
                     className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition disabled:opacity-50"
                   >
-                    {actionLoading ? 'Processing...' : 'Confirm Action'}
+                    {actionLoading ? tr('tenants.form.processing') : tr('tenants.form.confirmAction')}
                   </button>
                 </div>
               </form>

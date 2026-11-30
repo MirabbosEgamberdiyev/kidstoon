@@ -4,16 +4,18 @@ import { useStaffAuth } from '../../context/StaffAuthContext';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ImpersonationBanner } from './ImpersonationBanner';
+import { useTranslation } from '../../i18n';
 
 export const Layout: React.FC = () => {
   const { isAuthenticated, isLoading } = useStaffAuth();
+  const { t } = useTranslation();
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
         <div className="flex flex-col items-center space-y-3">
           <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-sm font-medium">Validating staff session...</span>
+          <span className="text-sm font-medium">{t('layout.validating')}</span>
         </div>
       </div>
     );

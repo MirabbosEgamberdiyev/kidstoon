@@ -10,6 +10,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { useTranslation } from '../../i18n';
 import { apiClient } from '../../api/client';
 import {
   CharacterResponse,
@@ -36,6 +37,7 @@ const PUBLISH_MODE_MAP: Record<UiPublishMode, PublishMode> = {
 
 export const CreateWizardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,16 +118,16 @@ export const CreateWizardPage: React.FC = () => {
   }, [formData.durationMinutes, formData.formats, formData.language]);
 
   const steps = [
-    { num: 1, title: "G'oya & Mavzu" },
-    { num: 2, title: 'Qahramon' },
-    { num: 3, title: 'Uslub & Ovoz' },
-    { num: 4, title: 'Formatlar & YouTube' },
-    { num: 5, title: 'Tasdiqlash & Boshlash' },
+    { num: 1, title: t('wiz_step1') },
+    { num: 2, title: t('wiz_step2') },
+    { num: 3, title: t('wiz_step3') },
+    { num: 4, title: t('wiz_step4') },
+    { num: 5, title: t('wiz_step5') },
   ];
 
   const handleNext = () => {
     if (currentStep === 1 && !formData.prompt.trim()) {
-      setError("Iltimos, multfilm g'oyasi yoki tavsifini kiriting");
+      setError(t('wiz_err_prompt_required'));
       return;
     }
     setError(null);
@@ -170,7 +172,7 @@ export const CreateWizardPage: React.FC = () => {
 
   const handleSubmit = async () => {
     if (!formData.prompt.trim()) {
-      setError("Iltimos, multfilm g'oyasi yoki tavsifini kiriting");
+      setError(t('wiz_err_prompt_required'));
       return;
     }
     setError(null);
@@ -193,12 +195,12 @@ export const CreateWizardPage: React.FC = () => {
       });
 
       if (!res?.id) {
-        throw new Error('Server yaratilgan vazifa identifikatorini qaytarmadi');
+        throw new Error(t('wiz_err_no_job_id'));
       }
 
       navigate(`/app/jobs/${res.id}`);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Vazifani yaratishda xatolik yuz berdi');
+      setError(err instanceof Error ? err.message : t('wiz_err_create_failed'));
     } finally {
       setLoading(false);
     }
@@ -212,16 +214,16 @@ export const CreateWizardPage: React.FC = () => {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-                Yangi multfilm ustasi
+                {t('wiz_title')}
               </h1>
               <p className="text-xs text-slate-500">
-                AI yordamida g‘oyadan tayyor musiqiy videoga 5 oddiy qadam
+                {t('wiz_subtitle')}
               </p>
             </div>
             <div className="text-right">
-              <span className="text-xs font-bold text-slate-400">Taxminiy sarf:</span>
+              <span className="text-xs font-bold text-slate-400">{t('wiz_est_cost')}</span>
               <div className="text-lg font-black text-indigo-600 dark:text-indigo-400">
-                {quotedCredits} kredit
+                {quotedCredits} {t('wiz_credits')}
               </div>
             </div>
           </div>
@@ -261,23 +263,23 @@ export const CreateWizardPage: React.FC = () => {
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-                  1. Multfilm g‘oyasi va syujeti
+                  {t('wiz_s1_title')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Multfilm nima haqida bo‘lishini tasvirlab bering (AI xavfsiz ssenariy tuzadi).
+                  {t('wiz_s1_desc')}
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  G‘oya tavsifi (Prompt) *
+                  {t('wiz_prompt_label')}
                 </label>
                 <textarea
                   rows={4}
                   required
                   value={formData.prompt}
                   onChange={(e) => setFormData({ ...formData, prompt: e.target.value })}
-                  placeholder="Masalan: Kichik quvnoq ayiqcha o'rmonda kapalaklar bilan do'stlashadi..."
+                  placeholder={t('wiz_prompt_placeholder')}
                   className="w-full p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
                 />
               </div>
@@ -285,34 +287,34 @@ export const CreateWizardPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Asosiy tarbiyaviy yo‘nalish
+                    {t('wiz_topic_label')}
                   </label>
                   <select
                     value={formData.topic}
                     onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="friendship">Do‘stlik va o‘rtoqlashish</option>
-                    <option value="kindness">Mehr-oqibat</option>
-                    <option value="alphabet">Alifbo va harflar</option>
-                    <option value="numbers">1 dan 10 gacha sanash</option>
-                    <option value="animals">Hayvonlar va tabiat</option>
-                    <option value="hygiene">Tozalik qoidalari</option>
+                    <option value="friendship">{t('wiz_topic_friendship')}</option>
+                    <option value="kindness">{t('wiz_topic_kindness')}</option>
+                    <option value="alphabet">{t('wiz_topic_alphabet')}</option>
+                    <option value="numbers">{t('wiz_topic_numbers')}</option>
+                    <option value="animals">{t('wiz_topic_animals')}</option>
+                    <option value="hygiene">{t('wiz_topic_hygiene')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Yosh toifasi
+                    {t('wiz_age_label')}
                   </label>
                   <select
                     value={formData.targetAge}
                     onChange={(e) => setFormData({ ...formData, targetAge: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="1-3">Kichkintoylar (1-3 yosh)</option>
-                    <option value="3-5">Bog‘cha yoshi (3-5 yosh)</option>
-                    <option value="6-9">Maktab yoshi (6-9 yosh)</option>
+                    <option value="1-3">{t('wiz_age_1_3')}</option>
+                    <option value="3-5">{t('wiz_age_3_5')}</option>
+                    <option value="6-9">{t('wiz_age_6_9')}</option>
                   </select>
                 </div>
               </div>
@@ -323,16 +325,16 @@ export const CreateWizardPage: React.FC = () => {
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-                  2. Doimiy qahramonlar (ixtiyoriy)
+                  {t('wiz_s2_title')}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Kutubxonangizdagi saqlangan qahramonlarni tanlang yoki bo‘sh qoldirib yangisini yarating.
+                  {t('wiz_s2_desc')}
                 </p>
               </div>
 
               {characters.length === 0 ? (
                 <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-500">
-                  Hozircha saqlangan qahramonlar yo‘q. Keyingi bosqichda AI ssenariy asosida yangi qahramon yaratadi.
+                  {t('wiz_no_chars')}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -363,16 +365,16 @@ export const CreateWizardPage: React.FC = () => {
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-                  3. Vizual uslub, davomiylik va til
+                  {t('wiz_s3_title')}
                 </h3>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { id: 'pixar_3d', label: '3D Pixar uslubi' },
-                  { id: 'classic_2d', label: 'Klassik 2D' },
-                  { id: 'claymation', label: 'Plastilin ertak' },
-                  { id: 'pastel_watercolor', label: 'Yumshoq Akvarel' },
+                  { id: 'pixar_3d', label: t('wiz_style_pixar_3d') },
+                  { id: 'classic_2d', label: t('wiz_style_classic_2d') },
+                  { id: 'claymation', label: t('wiz_style_claymation') },
+                  { id: 'pastel_watercolor', label: t('wiz_style_pastel_watercolor') },
                 ].map((s) => (
                   <button
                     key={s.id}
@@ -392,21 +394,21 @@ export const CreateWizardPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Davomiyligi
+                    {t('wiz_duration_label')}
                   </label>
                   <select
                     value={formData.durationMinutes}
                     onChange={(e) => setFormData({ ...formData, durationMinutes: Number(e.target.value) })}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
                   >
-                    <option value={1}>1 daqiqa (60 sek)</option>
-                    <option value={2}>2 daqiqa (120 sek)</option>
+                    <option value={1}>{t('wiz_duration_1')}</option>
+                    <option value={2}>{t('wiz_duration_2')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Ovoz va Qo‘shiq tili
+                    {t('wiz_lang_label')}
                   </label>
                   <select
                     value={formData.language}
@@ -426,7 +428,7 @@ export const CreateWizardPage: React.FC = () => {
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-                  4. Eksport formatlari va YouTube kanallar
+                  {t('wiz_s4_title')}
                 </h3>
               </div>
 
@@ -441,9 +443,9 @@ export const CreateWizardPage: React.FC = () => {
                   <div>
                     <div className="font-bold text-sm flex items-center gap-1.5">
                       <Tv className="w-4 h-4 text-indigo-500" />
-                      <span>16:9 Landshaft</span>
+                      <span>{t('wiz_fmt_landscape')}</span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">Full HD YouTube formati.</p>
+                    <p className="text-xs text-slate-500 mt-1">{t('wiz_fmt_landscape_desc')}</p>
                   </div>
                 </label>
 
@@ -457,32 +459,32 @@ export const CreateWizardPage: React.FC = () => {
                   <div>
                     <div className="font-bold text-sm flex items-center gap-1.5">
                       <Film className="w-4 h-4 text-pink-500" />
-                      <span>9:16 Shorts</span>
+                      <span>{t('wiz_fmt_shorts')}</span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">Vertikal Shorts formati.</p>
+                    <p className="text-xs text-slate-500 mt-1">{t('wiz_fmt_shorts_desc')}</p>
                   </div>
                 </label>
               </div>
 
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Nashr rejimi
+                  {t('wiz_publish_mode')}
                 </label>
                 <select
                   value={formData.publishMode}
                   onChange={(e) => setFormData({ ...formData, publishMode: e.target.value as UiPublishMode })}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
                 >
-                  <option value="approval">Inson tasdig‘i bilan (Tavsiya etiladi)</option>
-                  <option value="instant">Avtomatik YouTube ga yuklash</option>
-                  <option value="scheduled">Rejalashtirilgan nashr</option>
+                  <option value="approval">{t('wiz_pub_approval')}</option>
+                  <option value="instant">{t('wiz_pub_instant')}</option>
+                  <option value="scheduled">{t('wiz_pub_scheduled')}</option>
                 </select>
               </div>
 
               {channels.length > 0 && (
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Maqsadli YouTube kanallar
+                    {t('wiz_target_channels')}
                   </div>
                   <div className="space-y-2">
                     {channels.map((ch) => (
@@ -510,28 +512,28 @@ export const CreateWizardPage: React.FC = () => {
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
-                  5. Tasdiqlash va Ishga tushirish
+                  {t('wiz_s5_title')}
                 </h3>
               </div>
 
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                 <div className="p-3.5 flex justify-between gap-4">
-                  <span className="font-semibold text-slate-500">G‘oya:</span>
+                  <span className="font-semibold text-slate-500">{t('wiz_sum_idea')}</span>
                   <span className="font-bold text-slate-900 dark:text-white text-right">{formData.prompt}</span>
                 </div>
                 <div className="p-3.5 flex justify-between">
-                  <span className="font-semibold text-slate-500">Formatlar:</span>
+                  <span className="font-semibold text-slate-500">{t('wiz_sum_formats')}</span>
                   <span className="font-bold text-slate-900 dark:text-white">{formData.formats.join(', ')}</span>
                 </div>
                 <div className="p-3.5 flex justify-between">
-                  <span className="font-semibold text-slate-500">Nashr rejimi:</span>
+                  <span className="font-semibold text-slate-500">{t('wiz_sum_publish')}</span>
                   <span className="font-bold text-slate-900 dark:text-white">
                     {PUBLISH_MODE_MAP[formData.publishMode]}
                   </span>
                 </div>
                 <div className="p-3.5 flex justify-between bg-indigo-50/50 dark:bg-indigo-950/40">
-                  <span className="font-bold text-indigo-700 dark:text-indigo-300">Band qilinadigan kredit:</span>
-                  <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{quotedCredits} kredit</span>
+                  <span className="font-bold text-indigo-700 dark:text-indigo-300">{t('wiz_sum_credits')}</span>
+                  <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{quotedCredits} {t('wiz_credits')}</span>
                 </div>
               </div>
 
@@ -543,7 +545,7 @@ export const CreateWizardPage: React.FC = () => {
                   className="w-4 h-4 rounded text-indigo-600"
                 />
                 <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  Renderdan oldin ssenariyni ko‘rib chiqish va tasdiqlash
+                  {t('wiz_review_script')}
                 </span>
               </label>
             </div>
@@ -559,7 +561,7 @@ export const CreateWizardPage: React.FC = () => {
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Orqaga</span>
+                <span>{t('wiz_back')}</span>
               </button>
             ) : (
               <div />
@@ -571,7 +573,7 @@ export const CreateWizardPage: React.FC = () => {
                 onClick={handleNext}
                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow transition-colors"
               >
-                <span>Keyingisi</span>
+                <span>{t('wiz_next')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
@@ -582,11 +584,11 @@ export const CreateWizardPage: React.FC = () => {
                 className="flex items-center gap-2 px-8 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 text-white text-sm font-black shadow-lg shadow-pink-500/25 hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
               >
                 {loading ? (
-                  <span>Ishga tushirilmoqda...</span>
+                  <span>{t('wiz_starting')}</span>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>Multfilmni yaratishni boshlash</span>
+                    <span>{t('wiz_start')}</span>
                   </>
                 )}
               </button>

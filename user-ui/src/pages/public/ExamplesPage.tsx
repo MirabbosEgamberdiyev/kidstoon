@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Play, Sparkles, Filter, X, Film, Volume2, CheckCircle2 } from 'lucide-react';
 import { Navbar } from '../../components/Navbar';
 import { Footer } from '../../components/Footer';
+import { useTranslation } from '../../i18n';
 
 interface ExampleItem {
   id: string;
@@ -18,6 +19,7 @@ interface ExampleItem {
 }
 
 export const ExamplesPage: React.FC = () => {
+  const { t } = useTranslation();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedFormat, setSelectedFormat] = useState<string>('all');
   const [selectedLang, setSelectedLang] = useState<string>('all');
@@ -26,83 +28,89 @@ export const ExamplesPage: React.FC = () => {
   const examples: ExampleItem[] = [
     {
       id: 'ex-1',
-      title: "Quvnoq Ayiqcha va Asal Sayri",
+      title: t('examples_ex1_title'),
       category: 'ertak',
       format: '16:9',
       language: 'uz',
-      age: '2-5 yosh',
+      age: `2-5 ${t('examples_age_years')}`,
       duration: '02:15',
       gradient: 'from-amber-400 to-orange-500',
-      description: "O'rmon hayvonlari haqida quvnoq sarguzasht, do'stlik va asal qidirish haqida tarbiyaviy qo'shiq.",
-      prompt: "Qalin o'rmonda yashovchi kichik quvnoq ayiqcha asal izlab kapalaklar bilan do'stlashadi, Disney 3D uslubida, iliq quyosh nuri.",
+      description: t('examples_ex1_desc'),
+      prompt: t('examples_ex1_prompt'),
       lyricsSnippet: "Ayiqchamiz mitti-yu, qorni esa to'q,\nAsal izlab o'rmonda, hech tinimi yo'q...",
     },
     {
       id: 'ex-2',
-      title: "Alifbo Qo'shig'i (A dan Z gacha)",
+      title: t('examples_ex2_title'),
       category: 'talimiy',
       format: '9:16',
       language: 'uz',
-      age: '3-6 yosh',
+      age: `3-6 ${t('examples_age_years')}`,
       duration: '00:58',
       gradient: 'from-indigo-500 to-purple-600',
-      description: "Bolalar uchun harflarni oson va ohangdor yodlatuvchi vertikal formatdagi YouTube Shorts.",
-      prompt: "Rang-barang jonlanuvchi harflar va quvnoq musiqa asboblari, yorqin fon, bolalar xursandchiligi.",
+      description: t('examples_ex2_desc'),
+      prompt: t('examples_ex2_prompt'),
       lyricsSnippet: "A - Anor, B - Baliqcha, quvnaymiz birga,\nHarflarni o'rganamiz sho'x qo'shiq bilan...",
     },
     {
       id: 'ex-3',
-      title: "Sehrli Koptokcha Sarguzashti",
+      title: t('examples_ex3_title'),
       category: 'musiqiy',
       format: '16:9',
       language: 'uz',
-      age: '4-7 yosh',
+      age: `4-7 ${t('examples_age_years')}`,
       duration: '01:45',
       gradient: 'from-pink-500 to-rose-600',
-      description: "Do'stlik, o'rtoqlashish va hamjihatlik haqidagi ibratli hikoya.",
-      prompt: "Sehrli sakrovchi koptok bolalar maydonchasida bolalarni do'stlashtiradi, pastel ranglar, yoqimli animatsiya.",
+      description: t('examples_ex3_desc'),
+      prompt: t('examples_ex3_prompt'),
       lyricsSnippet: "Sakrar sakrar koptokcha, sakrar balandga,\nDo'stlarim bilan birga chiqdim maydonga...",
     },
     {
       id: 'ex-4',
-      title: "Vesyoliy Parovozik (Весёлый Паровозик)",
+      title: t('examples_ex4_title'),
       category: 'musiqiy',
       format: '16:9',
       language: 'ru',
-      age: '2-5 yosh',
+      age: `2-5 ${t('examples_age_years')}`,
       duration: '02:05',
       gradient: 'from-sky-400 to-blue-600',
-      description: "Kichik poezdning tog'lar va qishloqlar bo'ylab qiziqarli sayohati haqida ruscha qo'shiq.",
-      prompt: "Kichik ko'k rangli parovoz tabiat quchog'ida qushlar bilan birga qo'shiq aytadi.",
+      description: t('examples_ex4_desc'),
+      prompt: t('examples_ex4_prompt'),
       lyricsSnippet: "Чух-чух-чух, летит вперед паровозик наш,\nПо полям и по лесам в сказочный вояж...",
     },
     {
       id: 'ex-5',
-      title: "Counting Stars 1 to 10 (English)",
+      title: t('examples_ex5_title'),
       category: 'talimiy',
       format: '9:16',
       language: 'en',
-      age: '3-6 yosh',
+      age: `3-6 ${t('examples_age_years')}`,
       duration: '00:45',
       gradient: 'from-emerald-400 to-teal-600',
-      description: "Ingliz tilida 1 dan 10 gacha sanashni o'rgatuvchi qiziqarli yulduzlar animatsiyasi.",
-      prompt: "Cute smiling glowing stars in the night galaxy dancing to rhythmic counting music.",
+      description: t('examples_ex5_desc'),
+      prompt: t('examples_ex5_prompt'),
       lyricsSnippet: "One little, two little, three little stars,\nLighting up the cozy night from afar...",
     },
     {
       id: 'ex-6',
-      title: "Bo'g'irsoqning Zamonaviy Qaytishi",
+      title: t('examples_ex6_title'),
       category: 'ertak',
       format: '16:9',
       language: 'uz',
-      age: '4-8 yosh',
+      age: `4-8 ${t('examples_age_years')}`,
       duration: '03:10',
       gradient: 'from-violet-500 to-fuchsia-600',
-      description: "Klassik ertakning zamonaviy, tarbiyaviy va xavfsiz talqini.",
-      prompt: "Bo'g'irsoq yo'lda ketyapti, 3D zamonaviy Pixar multfilm uslubida, o'rmon yo'li, yorqin quyosh.",
+      description: t('examples_ex6_desc'),
+      prompt: t('examples_ex6_prompt'),
       lyricsSnippet: "Men bo'g'irsoq, bo'g'irsoq, un va yog'dan bo'ldim oq,\nO'rmon bo'ylab yuguraman qilib quvnoq shovqin-soq...",
     },
   ];
+
+  const categoryLabel: Record<ExampleItem['category'], string> = {
+    ertak: t('examples_tag_stories'),
+    talimiy: t('examples_tag_educational'),
+    musiqiy: t('examples_tag_musical'),
+  };
 
   const filteredExamples = examples.filter((ex) => {
     if (selectedCategory !== 'all' && ex.category !== selectedCategory) return false;
@@ -120,13 +128,13 @@ export const ExamplesPage: React.FC = () => {
         <div className="text-center max-w-3xl mx-auto space-y-4 mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Animatsiya Galereyasi</span>
+            <span>{t('examples_badge')}</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 dark:text-white">
-            KidsToon Studio Namunalar To'plami
+            {t('examples_title')}
           </h1>
           <p className="text-base text-slate-600 dark:text-slate-400">
-            Foydalanuvchilarimiz va sun'iy intellekt tomonidan yaratilgan haqiqiy bolalar multfilmlarini tomosha qiling.
+            {t('examples_subtitle')}
           </p>
         </div>
 
@@ -134,7 +142,7 @@ export const ExamplesPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm mb-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider">
             <Filter className="w-4 h-4 text-indigo-500" />
-            <span>Filtrlar:</span>
+            <span>{t('examples_filters')}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -144,10 +152,10 @@ export const ExamplesPage: React.FC = () => {
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 cursor-pointer"
             >
-              <option value="all">Barcha mavzular</option>
-              <option value="ertak">Ertaklar</option>
-              <option value="talimiy">Ta'limiy (Harflar & Raqamlar)</option>
-              <option value="musiqiy">Musiqiy qo'shiqlar</option>
+              <option value="all">{t('examples_all_topics')}</option>
+              <option value="ertak">{t('examples_cat_stories')}</option>
+              <option value="talimiy">{t('examples_cat_educational')}</option>
+              <option value="musiqiy">{t('examples_cat_musical')}</option>
             </select>
 
             {/* Format Filter */}
@@ -156,9 +164,9 @@ export const ExamplesPage: React.FC = () => {
               onChange={(e) => setSelectedFormat(e.target.value)}
               className="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 cursor-pointer"
             >
-              <option value="all">Barcha formatlar</option>
-              <option value="16:9">16:9 Landshaft</option>
-              <option value="9:16">9:16 Shorts</option>
+              <option value="all">{t('examples_all_formats')}</option>
+              <option value="16:9">{t('examples_format_landscape')}</option>
+              <option value="9:16">{t('examples_format_shorts')}</option>
             </select>
 
             {/* Language Filter */}
@@ -167,7 +175,7 @@ export const ExamplesPage: React.FC = () => {
               onChange={(e) => setSelectedLang(e.target.value)}
               className="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border-none text-slate-700 dark:text-slate-200 cursor-pointer"
             >
-              <option value="all">Barcha tillar</option>
+              <option value="all">{t('examples_all_languages')}</option>
               <option value="uz">O'zbekcha</option>
               <option value="ru">Русский</option>
               <option value="en">English</option>
@@ -189,7 +197,7 @@ export const ExamplesPage: React.FC = () => {
                 >
                   <div className="flex items-center justify-between z-10">
                     <span className="px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-sm text-xs font-bold uppercase tracking-wider">
-                      {item.category}
+                      {categoryLabel[item.category]}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-sm text-xs font-mono">
                       {item.format}
@@ -219,7 +227,7 @@ export const ExamplesPage: React.FC = () => {
               </div>
 
               <div className="px-6 pb-6 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs text-indigo-600 dark:text-indigo-400 font-bold">
-                <span>Namunani ko'rish & Prompt</span>
+                <span>{t('examples_view_prompt')}</span>
                 <Play className="w-3.5 h-3.5 fill-current" />
               </div>
             </div>
@@ -252,7 +260,7 @@ export const ExamplesPage: React.FC = () => {
               <div className="p-6 space-y-4">
                 <div>
                   <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    AI Prompt (Generatsiya so'rovi):
+                    {t('examples_prompt_label')}
                   </h5>
                   <p className="text-xs bg-slate-100 dark:bg-slate-800 p-3 rounded-xl font-mono text-slate-700 dark:text-slate-300">
                     "{activeVideo.prompt}"
@@ -261,7 +269,7 @@ export const ExamplesPage: React.FC = () => {
 
                 <div>
                   <h5 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Qo'shiq matnidan parcha:
+                    {t('examples_lyrics_label')}
                   </h5>
                   <p className="text-xs italic bg-indigo-50/50 dark:bg-indigo-950/40 p-3 rounded-xl text-indigo-900 dark:text-indigo-200 whitespace-pre-line">
                     {activeVideo.lyricsSnippet}
@@ -273,7 +281,7 @@ export const ExamplesPage: React.FC = () => {
                     onClick={() => setActiveVideo(null)}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700"
                   >
-                    Yopish
+                    {t('examples_close')}
                   </button>
                 </div>
               </div>
